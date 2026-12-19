@@ -72,7 +72,7 @@ export function CompletedScanOutcome({
           <small>{checkedLabel}{checkedRange ? ` · Searched ${checkedRange}` : ""}</small>
         </div>
         <div className="outcome-actions">
-          <button onClick={onViewSessions} type="button">
+          <button aria-controls="availability-results" onClick={onViewSessions} type="button">
             {singleTutor ? `View ${singleTutor}’s sessions` : "View available sessions"}
           </button>
           {retryableCount > 0 && onRetryPartial ? <button className="quiet-button" onClick={onRetryPartial} type="button">{retryLabel}</button> : null}

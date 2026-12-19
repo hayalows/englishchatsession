@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 
 import { CompletedScanOutcome } from "@/components/completed-scan-outcome";
@@ -217,6 +217,10 @@ export function AvailabilityBoard() {
   const [healthNow, setHealthNow] = useState<number | null>(null);
   const [visibleResultLimit, setVisibleResultLimit] = useState(INITIAL_RESULT_LIMIT);
   const [weekdayFilter, setWeekdayFilter] = useState<number | null>(null);
+  const [resultsJump, setResultsJump] = useState(0);
+  const completedResultsJumpRef = useRef(0);
+  const siteHeaderRef = useRef<HTMLElement | null>(null);
+  const firstResultHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const runIdRef = useRef(0);
   const autoSelectedRef = useRef<string | null>(null);
@@ -524,6 +528,19 @@ export function AvailabilityBoard() {
     window.requestAnimationFrame(() => outcomeRef.current?.focus({ preventScroll:true }));
   }, [scan?.finishedAt, scan?.state]);
 
+  useLayoutEffect(() => {
+    if (resultsJump === completedResultsJumpRef.current) return;
+    completedResultsJumpRef.current = resultsJump;
+    // The recommended dates and cleared day filter have rendered. Focus the
+    // heading right above the first card, then position it below the sticky nav.
+    const heading = firstResultHeadingRef.current;
+    if (!heading) return;
+    heading.focus({ preventScroll: true });
+    const headerHeight = siteHeaderRef.current?.getBoundingClientRect().height ?? 0;
+    const top = window.scrollY + heading.getBoundingClientRect().top - headerHeight - 12;
+    window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
+  }, [resultsJump]);
+
   const hasActiveCheck = counts.checking > 0 || refreshingCard !== null;
   const thisWeekLabel = displayWeekRange(thisWeekWindow?.start, thisWeekWindow?.end);
   const nextWeekLabel = displayWeekRange(nextWeekWindow?.start, nextWeekWindow?.end);
@@ -783,7 +800,7 @@ export function AvailabilityBoard() {
   function showRecommendedResults() {
     setFilter(recommendedResultFilter);
     setWeekdayFilter(null);
-    window.requestAnimationFrame(() => document.getElementById("results-title")?.focus());
+    setResultsJump((current) => current + 1);
   }
 
   function openScanControls() {
@@ -901,7 +918,7 @@ export function AvailabilityBoard() {
   return (
     <>
       <a className="skip-link" href="#session-finder">Skip to appointment finder</a>
-      <header className="site-header">
+      <header className="site-header" ref={siteHeaderRef}>
         <div className="nav-shell">
           <a className="site-brand" href="#top" aria-label="English Chat Finder home">
             <Image className="brand-mark" src="/app-icon.svg" alt="" aria-hidden="true" width={40} height={40} priority />
@@ -1201,10 +1218,10 @@ export function AvailabilityBoard() {
           </div> : null}
 
           <div className="result-sections">
-            {sections.map((section) => (
+            {sections.map((section, index) => (
               <section className="result-group" key={section.key} aria-labelledby={`group-${section.key}`}>
                 <div className="group-heading">
-                  <h3 id={`group-${section.key}`}>{SECTION_LABELS[section.key]}</h3>
+                  <h3 id={`group-${section.key}`} ref={index === 0 ? firstResultHeadingRef : undefined} tabIndex={-1}>{SECTION_LABELS[section.key]}</h3>
                   <span>
                     {section.key === "this_week" ? thisWeekLabel : section.key === "next_week" ? nextWeekLabel : `${section.pages.length} result${section.pages.length === 1 ? "" : "s"}`}
                   </span>

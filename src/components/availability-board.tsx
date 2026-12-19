@@ -217,6 +217,7 @@ export function AvailabilityBoard() {
   const [healthNow, setHealthNow] = useState<number | null>(null);
   const [visibleResultLimit, setVisibleResultLimit] = useState(INITIAL_RESULT_LIMIT);
   const [weekdayFilter, setWeekdayFilter] = useState<number | null>(null);
+  const [showResultsHelp, setShowResultsHelp] = useState(false);
   const [resultsJump, setResultsJump] = useState(0);
   const completedResultsJumpRef = useRef(0);
   const siteHeaderRef = useRef<HTMLElement | null>(null);
@@ -821,6 +822,10 @@ export function AvailabilityBoard() {
       ? "next_week"
       : "later";
 
+  // Native selects show one line; the visible mirror wraps only in constrained layouts.
+  const activePeriod = FILTERS.find((item) => item.value === filter);
+  const activeWeekday = weekdayOptions.find((option) => option.day === weekdayFilter);
+
   function renderCard(booking: BookingPage) {
     const result = displayResults[booking.bookingUrl];
     if (result?.status !== "available") return null;
@@ -847,12 +852,15 @@ export function AvailabilityBoard() {
           <p className="result-message">{resultMessage}</p>
           {result.status === "available" && availableDates.length > 1 ? (
             <div className="date-list" aria-label={`Open dates for ${booking.tutor ?? "this volunteer"}`}>
-              {availableDates.slice(0, 4).map((date) => (
-                <span className={isRecommendedDay(date) ? "recommended" : undefined} key={date}>
-                  {displayDate(date)}
-                  {isRecommendedDay(date) ? <small>Tue/Fri</small> : null}
-                </span>
-              ))}
+              {availableDates.slice(0, 4).map((date) => {
+                const recommended = isRecommendedDay(date);
+                return (
+                  <span className={recommended ? "recommended" : undefined} key={date}>
+                    <span>{displayDate(date)}</span>
+                    {recommended ? <small>Recommended</small> : null}
+                  </span>
+                );
+              })}
               {availableDates.length > 4 ? <span className="more-dates">+{availableDates.length - 4} more</span> : null}
             </div>
           ) : null}
@@ -1160,11 +1168,31 @@ export function AvailabilityBoard() {
                       ? "Results from completed checks"
                       : "Recent availability results"}
               </h2>
-              <p>
-                {scan?.state === "running"
-                  ? "You can review confirmed openings while the remaining calendars continue."
-                  : `Times shown in your time zone: ${Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ")}.`}
-              </p>
+              <div className="results-intro-meta">
+                <p>
+                  {scan?.state === "running"
+                    ? "You can review confirmed openings while the remaining calendars continue."
+                    : <>{counts.available > 0 ? <span className="results-inline-count">{visiblePages.length} volunteer{visiblePages.length === 1 ? "" : "s"} <span aria-hidden="true">·</span> </span> : null}Times shown in your time zone: {Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ")}.</>}
+                </p>
+                {counts.available > 0 ? (
+                  <button
+                    aria-controls="results-help-content"
+                    aria-expanded={showResultsHelp}
+                    className="results-help-toggle"
+                    onClick={() => setShowResultsHelp((open) => !open)}
+                    type="button"
+                  >
+                    Results help
+                  </button>
+                ) : null}
+              </div>
+              {counts.available > 0 ? (
+                <div className="results-help-content" id="results-help-content" hidden={!showResultsHelp}>
+                  <p><strong>Open:</strong> Google returned at least one appointment time when this calendar was checked.</p>
+                  <p><strong>Recommended:</strong> Tuesday and Friday are recommended. Other days are available too.</p>
+                  <p><strong>Book on Google:</strong> choose the exact time on the volunteer’s official appointment page.</p>
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -1190,14 +1218,38 @@ export function AvailabilityBoard() {
                 })}
               </div>
 
-              <label className="mobile-filter">
-                <span>Showing</span>
-                <select onChange={(event) => selectResultFilter(event.target.value as ResultFilter)} value={filter}>
-                  {FILTERS.filter((item) => filterCount(item.value) > 0).map((item) => (
-                    <option key={item.value} value={item.value}>{item.label} ({filterCount(item.value)})</option>
-                  ))}
-                </select>
-              </label>
+              <div className="mobile-filter-shell">
+                <div className={"mobile-result-filters" + (weekdayOptions.length > 0 ? " paired" : "")} role="group" aria-label="Filter volunteer results">
+                  <label className="mobile-filter">
+                    <span>Showing</span>
+                    <span className="mobile-select-field">
+                      <select onChange={(event) => selectResultFilter(event.target.value as ResultFilter)} value={filter}>
+                        {FILTERS.filter((item) => filterCount(item.value) > 0).map((item) => (
+                          <option key={item.value} value={item.value}>{item.label} ({filterCount(item.value)})</option>
+                        ))}
+                      </select>
+                      <span className="mobile-filter-current" aria-hidden="true"><span>{activePeriod?.label} ({filterCount(filter)})</span></span>
+                    </span>
+                  </label>
+                  {weekdayOptions.length > 0 ? (
+                    <label className="mobile-filter">
+                      <span>Day</span>
+                      <span className="mobile-select-field">
+                        <select
+                          onChange={(event) => setWeekdayFilter(event.target.value === "" ? null : Number(event.target.value))}
+                          value={weekdayFilter ?? ""}
+                        >
+                          <option value="">Any day</option>
+                          {weekdayOptions.map((option) => (
+                            <option key={option.day} value={option.day}>{option.label} ({option.count})</option>
+                          ))}
+                        </select>
+                        <span className="mobile-filter-current" aria-hidden="true"><span>{activeWeekday ? `${activeWeekday.label} (${activeWeekday.count})` : "Any day"}</span></span>
+                      </span>
+                    </label>
+                  ) : null}
+                </div>
+              </div>
 
               {weekdayOptions.length > 0 ? (
                 <div className="weekday-filters" aria-label="Filter openings by weekday">
@@ -1224,14 +1276,6 @@ export function AvailabilityBoard() {
               ) : null}
             </>
           ) : null}
-
-          {counts.available > 0 ? <details className="result-help">
-            <summary>How to read these results</summary>
-            <div>
-              <p><strong>Open:</strong> Google returned at least one appointment time when this calendar was checked.</p>
-              <p><strong>Book on Google:</strong> choose the exact time on the volunteer’s official appointment page.</p>
-            </div>
-          </details> : null}
 
           {counts.available > 0 ? <div className="results-heading">
             <div><p className="eyebrow">Results</p><h3>{filter === "best" ? "Best available choices" : FILTERS.find((item) => item.value === filter)?.label}</h3></div>
@@ -1277,7 +1321,7 @@ export function AvailabilityBoard() {
         </section>
 
         <footer className="site-footer" id="about">
-          <div className="footer-brand"><strong>English Chat Finder</strong><small>{isSearchSetup ? <><span>Helping BYU-Pathway students find an English </span><span className="footer-chat-session">Chat session.</span></> : "Helping students find available English Chat volunteer sessions."}</small><span>Designed and built by <a href="https://pkm.hayalows.com" rel="noreferrer" target="_blank">Papa Kojo Mensah <span aria-hidden="true">↗</span><span className="sr-only">’s portfolio (opens in a new tab)</span></a></span></div>
+          <div className="footer-brand"><strong>English Chat Finder</strong><small>{isSearchSetup ? <><span>Helping BYU-Pathway students find an English </span><span className="footer-chat-session">Chat session.</span></> : <span className="post-search-footer-copy">Helping students find available <span className="post-search-footer-tail">English Chat <span className="post-search-footer-ending">volunteer sessions.</span></span></span>}</small><span>Designed and built by <a href="https://pkm.hayalows.com" rel="noreferrer" target="_blank">Papa Kojo Mensah <span aria-hidden="true">↗</span><span className="sr-only">’s portfolio (opens in a new tab)</span></a></span></div>
           <nav aria-label="Helpful links"><a href={OFFICIAL_SCHEDULE} rel="noreferrer" target="_blank">Official schedule <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a><a href={PREPARE_PAGE} rel="noreferrer" target="_blank">Prepare for your session <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a></nav>
           <p className="footer-guidance">Availability is checked from Google Calendar. Confirm and book the exact time on Google.</p>
         </footer>

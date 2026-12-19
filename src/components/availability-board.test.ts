@@ -93,6 +93,45 @@ describe("finder state cues", () => {
     expect(boardSource).toContain('className="new-results-search" onClick={openScanControls} type="button">{singleScannedTutor ? "Search another volunteer" : "New search"}');
   });
 
+  it("uses native labeled phone filters without maintaining separate filter state", () => {
+    const controls = boardSource.match(/<div className="mobile-filter-shell">[\s\S]*?className="weekday-filters"/)?.[0];
+    expect(controls).toContain("<span>Showing</span>");
+    expect(controls).toContain("<span>Day</span>");
+    expect(controls).toContain("selectResultFilter(event.target.value as ResultFilter)");
+    expect(controls).toContain('setWeekdayFilter(event.target.value === "" ? null : Number(event.target.value))');
+    expect(controls).toContain("weekdayOptions.map");
+    expect(boardSource).toMatch(/function selectResultFilter[\s\S]{0,120}setWeekdayFilter\(null\)/);
+  });
+
+  it("keeps an accessible results help toggle and a stable first-group jump target", () => {
+    expect(boardSource).toContain('aria-controls="results-help-content"');
+    expect(boardSource).toContain('aria-expanded={showResultsHelp}');
+    expect(boardSource).toContain('id="results-help-content" hidden={!showResultsHelp}');
+    expect(boardSource).toContain('ref={index === 0 ? firstResultHeadingRef : undefined}');
+  });
+
+  it("keeps the original setup footer and groups the post-search sentence ending", () => {
+    expect(boardSource).toContain('<span className="footer-chat-session">Chat session.</span>');
+    expect(boardSource).toContain('<span className="post-search-footer-tail">English Chat <span className="post-search-footer-ending">volunteer sessions.</span></span>');
+  });
+
+  it("mirrors constrained selected values without giving them a second accessible name", () => {
+    expect(boardSource.match(/className="mobile-filter-current" aria-hidden="true"/g)).toHaveLength(2);
+    const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+    expect(css).toContain("@container (max-width: 14rem)");
+    expect(css).toMatch(/\.mobile-filter-current \{[\s\S]*pointer-events:none/);
+    expect(css).toContain("select:focus + .mobile-filter-current");
+  });
+
+  it("labels the displayed local recommended dates and leaves date tiles informational", () => {
+    const tiles = boardSource.match(/<div className="date-list"[\s\S]*?<\/div>/)?.[0];
+    expect(boardSource).toContain("const availableDates = datesInUserTime(result);");
+    expect(tiles).toContain("const recommended = isRecommendedDay(date);");
+    expect(tiles).toContain("{recommended ? <small>Recommended</small> : null}");
+    expect(tiles).not.toMatch(/Tue\/Fri|<button|<a |onClick/);
+    expect(boardSource).toContain("Tuesday and Friday are recommended. Other days are available too.");
+  });
+
   it("keeps volunteer-name search behind progressive disclosure", () => {
     expect(boardSource).toContain("Looking for a specific volunteer?");
     expect(boardSource).toContain('disabled={scanMode !== "name"}');

@@ -896,6 +896,7 @@ export function AvailabilityBoard() {
   }
 
   const isSearchSetup = !scan || showScanControls;
+  const hasFoundOpenings = scan?.state === "complete" && !showScanControls && Boolean(availability) && scanCounts.available > 0;
   const scanButton = (
                 <button
                   className="scan-primary"
@@ -950,13 +951,13 @@ export function AvailabilityBoard() {
             </>}
           </div>
 
-          <aside className="quick-finder" id="session-finder" aria-labelledby="finder-title">
+          <aside className={hasFoundOpenings ? "quick-finder student-openings" : "quick-finder"} id="session-finder" aria-labelledby="finder-title">
             <div className="quick-finder-heading">
               <div>
-                <p className="eyebrow">{scan && !showScanControls ? "Search summary" : "Volunteer calendars"}</p>
-                <h2 id="finder-title" tabIndex={-1}>{scan && !showScanControls ? "Your search" : "Check availability"}</h2>
+                <p className="eyebrow">{hasFoundOpenings ? "Your results" : scan && !showScanControls ? "Search summary" : "Volunteer calendars"}</p>
+                <h2 className={hasFoundOpenings ? "sr-only" : undefined} id="finder-title" tabIndex={-1}>{scan && !showScanControls ? "Your search" : "Check availability"}</h2>
               </div>
-              {hasSavedScanState && scan?.state !== "running" && (!scan || showScanControls) ? (
+              {hasFoundOpenings ? <button className="new-results-search" onClick={openScanControls} type="button">{singleScannedTutor ? "Search another volunteer" : "New search"}</button> : hasSavedScanState && scan?.state !== "running" && (!scan || showScanControls) ? (
                 <button className="quiet-button" onClick={clearResults} type="button">Clear results</button>
               ) : null}
             </div>
@@ -976,30 +977,33 @@ export function AvailabilityBoard() {
             ) : null}
 
             {scan?.state === "running" ? (
-              <div className="finder-progress" aria-label="Checking calendars">
-                <div className="finder-progress-heading">
-                  <div><span className="state-label" role="status">Checking calendars</span><strong>{scan.completed} of {scan.total} checked</strong></div>
-                  <b>{Math.round((scan.completed / scan.total) * 100)}%</b>
+              <div className="finder-progress conversation-progress" aria-label="Checking calendars">
+                <div className="conversation-progress-title">
+                  <svg aria-hidden="true" focusable="false" viewBox="0 0 69 50" className="conversation-mark">
+                    <g className="conversation-answer">
+                      <path d="M35 15h21a7 7 0 0 1 7 7v10a7 7 0 0 1-7 7h-2v6l-9-6H35a7 7 0 0 1-7-7V22a7 7 0 0 1 7-7Z" fill="#d3e6df" stroke="#4b7d77" strokeWidth="1.6" strokeLinejoin="round"/>
+                      <path d="M40 25h13m-13 5h8" stroke="#4b7d77" strokeWidth="1.8" strokeLinecap="round"/>
+                    </g>
+                    <g key={Math.floor(4*scan.completed/Math.max(1,scan.total))} className="conversation-question">
+                      <path d="M12 4h23a7 7 0 0 1 7 7v11a7 7 0 0 1-7 7H21l-9 7v-7a7 7 0 0 1-7-7V11a7 7 0 0 1 7-7Z" fill="#fafdfa" stroke="#0b595c" strokeWidth="2.1" strokeLinejoin="round"/>
+                      <circle cx="16" cy="16.5" r="1.8" fill="#0b595c"/><circle cx="23.5" cy="16.5" r="1.8" fill="#0b595c"/><circle cx="31" cy="16.5" r="1.8" fill="#0b595c"/>
+                    </g>
+                  </svg>
+                  <h3 role="status">Finding open times</h3>
                 </div>
-                <div
-                  aria-label={`${scan.completed} of ${scan.total} calendars checked`}
-                  aria-valuemax={scan.total}
-                  aria-valuemin={0}
-                  aria-valuenow={scan.completed}
-                  className="progress-track is-active"
-                  role="progressbar"
-                >
-                  <span style={{ width: `${(scan.completed / scan.total) * 100}%` }} />
+                <div className="conversation-meter">
+                  <div className="conversation-numbers"><span><b>{scan.completed}</b> of {scan.total} calendars checked</span><strong>{Math.round(scan.completed/scan.total*100)}%</strong></div>
+                  <div aria-label="Calendars checked" aria-valuemax={scan.total} aria-valuemin={0} aria-valuenow={scan.completed} className="progress-track" role="progressbar"><span style={{width: `${scan.completed / scan.total * 100}%`}}><i aria-hidden="true" className="conversation-fill-light" key={Math.floor(4 * scan.completed / Math.max(1, scan.total))} /></span></div>
                 </div>
-                <p>Openings appear in the results as they are confirmed. You can stop without losing completed checks.</p>
-                <div className="finder-progress-footer">
-                  <span>{scan.speed === "reduced" ? "Reduced scan speed for reliability" : "Fast scan enabled"}</span>
+                <p className="conversation-progress-note">{scanCounts.available ? <><b>{scanCounts.available} {scanCounts.available === 1 ? "volunteer has" : "volunteers have"} open times.</b> See results below as we check.</> : "Openings appear below as we find them."}</p>
+                <div className="finder-progress-footer conversation-progress-footer">
+                  <span>{scan.speed === "reduced" ? "Checking more slowly for reliability." : "Stopping keeps your results."}</span>
                   <button className="stop-button" onClick={stopScan} type="button">Stop scan</button>
                 </div>
               </div>
             ) : scan && !showScanControls && availability ? (
               <div
-                className={`finder-outcome ${scan.state}${scan.state === "complete" && retryPlan.missing.length > 0 ? " unreliable" : ""}`}
+                className={`finder-outcome ${scan.state}${scan.state === "complete" && !hasFoundOpenings && retryPlan.missing.length > 0 ? " unreliable" : ""}`}
                 ref={outcomeRef}
                 tabIndex={-1}
               >
@@ -1102,7 +1106,8 @@ export function AvailabilityBoard() {
               </div>
             )}
 
-            <div className="finder-source" aria-label="Volunteer list status">
+            {!hasFoundOpenings ? (
+<div className="finder-source" aria-label="Volunteer list status">
               <span className={`live-dot ${message ? "error" : ""}`} aria-hidden="true" />
               <span>
                 <strong>{loading ? "Loading volunteer list" : availability ? `${bookingPages.length} volunteers listed` : "Volunteer list unavailable"}</strong>
@@ -1110,9 +1115,19 @@ export function AvailabilityBoard() {
               </span>
               <button className="source-refresh" disabled={loading} onClick={() => void refresh()} type="button">{loading ? "Updating…" : "Update volunteer list"}</button>
             </div>
-
+) : null}
             <details className="finder-trust">
               <summary>How availability is checked</summary>
+              {hasFoundOpenings ? (
+<div className="finder-source" aria-label="Volunteer list status">
+              <span className={`live-dot ${message ? "error" : ""}`} aria-hidden="true" />
+              <span>
+                <strong>{loading ? "Loading volunteer list" : availability ? `${bookingPages.length} volunteers listed` : "Volunteer list unavailable"}</strong>
+                {availability ? <small>Updated {displayTime(availability.checkedAt)}</small> : null}
+              </span>
+              <button className="source-refresh" disabled={loading} onClick={() => void refresh()} type="button">{loading ? "Updating…" : "Update volunteer list"}</button>
+            </div>
+) : null}
               <p>We check every volunteer calendar ready now. Calendars that are temporarily unavailable return to a future search after their waiting period.</p>
               {pausedLinkCount > 0 ? (
                 <p className="link-health-note">
@@ -1134,7 +1149,7 @@ export function AvailabilityBoard() {
                 {scan?.state === "running"
                   ? "Confirmed openings appear here"
                   : scan?.state === "complete"
-                    ? `${scanCounts.available} open volunteer calendar${scanCounts.available === 1 ? "" : "s"}`
+                    ? "Choose an opening"
                     : scan?.state === "stopped"
                       ? "Results from completed checks"
                       : "Recent availability results"}
@@ -1142,7 +1157,7 @@ export function AvailabilityBoard() {
               <p>
                 {scan?.state === "running"
                   ? "You can review confirmed openings while the remaining calendars continue."
-                  : `Times shown in your time zone: ${Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ")}. Choose a volunteer to book on Google.`}
+                  : `Times shown in your time zone: ${Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ")}.`}
               </p>
             </div>
           </div>

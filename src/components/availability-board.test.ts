@@ -65,9 +65,18 @@ describe("finder state cues", () => {
     expect(boardSource.match(/className="loading-spinner"/g)).toHaveLength(1);
   });
 
-  it("adds the travelling progress treatment only to the running scan progress bar", () => {
-    expect(boardSource).toMatch(/scan\?\.state === "running"[\s\S]*?className="progress-track is-active"/);
-    expect(boardSource.match(/progress-track is-active/g)).toHaveLength(1);
+  it("keeps the decorative sweep within the measured fill of a running scan only", () => {
+    const start = boardSource.indexOf('{scan?.state === "running" ? (');
+    const end = boardSource.indexOf(') : scan &&', start);
+    const running = boardSource.slice(start, end);
+    expect(running).toContain('aria-valuenow={scan.completed}');
+    expect(running).toContain('width: `${scan.completed / scan.total * 100}%`');
+    expect(running).toContain('className="conversation-fill-light" key={Math.floor(4 * scan.completed / Math.max(1, scan.total))}');
+    expect(boardSource.match(/className="conversation-fill-light"/g)).toHaveLength(1);
+    expect(boardSource).not.toContain('className="progress-track is-active"');
+    const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.conversation-progress \.progress-track span\{[^}]*overflow:hidden/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion:reduce\) \{\s*\.conversation-fill-light \{ display:none;animation:none; /);
   });
 
   it("keeps volunteer-name search behind progressive disclosure", () => {

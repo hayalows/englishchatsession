@@ -43,43 +43,34 @@ export function CompletedScanOutcome({
   const checkedLabel = isStale ? "Checked earlier · Availability may have changed" : checkedTime ? `Search finished ${checkedTime}` : "Checked just now";
 
   const unverified = unverifiedCount ?? temporarilyUnavailable + temporaryErrors;
-  const verified = available + confirmedEmpty;
-  const plural = (n: number) => n === 1 ? "calendar" : "calendars";
-  const retryLabel = retryableCount === 1 ? "Retry 1 calendar" : `Retry ${retryableCount} calendars`;
-  const coverage = <p className="coverage-line"><b>{verified} of {verified + unverified} {plural(verified + unverified)} verified.</b>{" "}
-    {unverified > 0 ? `${unverified} ${unverified === 1 ? "is" : "are"} still unverified.` : "All selected calendars were checked."}</p>;
+  const coverage = <p>Some calendars couldn’t be checked. They may still have openings.</p>;
+  const retryLabel = "Check again";
   if (available > 0) {
     return (
       <>
         <div className="outcome-announcement" role="status">
-          <span className="state-label">{unverified ? "Partial results" : "Search complete"}</span>
-          <h3>
-            {singleTutor
-              ? `${singleTutor} has available sessions`
-              : `${available} volunteer${available === 1 ? "" : "s"} with open times`}
-          </h3>
-          <p>
-            {singleTutor
-              ? `View ${singleTutor}’s available dates below, then book the exact time on Google.`
-              : "Choose an opening below, then book the exact time on Google."}
-          </p>
-          {coverage}
-          <div className="outcome-facts" aria-label="Available sessions by date">
-            {thisWeek > 0 ? <span><b>{thisWeek}</b> this week</span> : null}
-            {nextWeek > 0 ? <span><b>{nextWeek}</b> next week</span> : null}
-            {later > 0 ? <span><b>{later}</b> later</span> : null}
-          </div>
-          <small>{checkedLabel}{checkedRange ? ` · Searched ${checkedRange}` : ""}</small>
+          <h3>{singleTutor ? `${singleTutor} has available sessions` : `${available} volunteer${available === 1 ? "" : "s"} with open times`}</h3>
+          <p>{singleTutor ? `View ${singleTutor}’s available dates below, then book the exact time on Google.` : "Choose an opening below, then book your time on Google."}</p>
+          <ul className="date-summary" aria-label="Volunteers with openings by period">
+            {thisWeek > 0 ? <li><b>{thisWeek}</b> this week</li> : null}
+            {nextWeek > 0 ? <li><b>{nextWeek}</b> next week</li> : null}
+            {later > 0 ? <li><b>{later}</b> later</li> : null}
+          </ul>
         </div>
         <div className="outcome-actions">
           <button aria-controls="availability-results" onClick={onViewSessions} type="button">
-            {singleTutor ? `View ${singleTutor}’s sessions` : "View available sessions"}
-          </button>
-          {retryableCount > 0 && onRetryPartial ? <button className="quiet-button" onClick={onRetryPartial} type="button">{retryLabel}</button> : null}
-          <button className="quiet-button" onClick={onNewSearch} type="button">
-            {singleTutor ? "Search another volunteer" : "New search"}
+            {singleTutor ? `View ${singleTutor}’s sessions` : "View available sessions"} <span aria-hidden="true">↓</span>
           </button>
         </div>
+        <div className="student-search-meta">
+          <div><span>Last checked</span><strong>{checkedTime || "Just now"}</strong></div>
+          {checkedRange ? <div><span>Dates searched</span><strong>{checkedRange}</strong></div> : null}
+          {isStale ? <p>Checked earlier · Availability may have changed.</p> : null}
+        </div>
+        {unverified > 0 ? <div className="coverage-footnote">
+          <span>Some calendars couldn’t be checked.</span>
+          {retryableCount > 0 && onRetryPartial ? <button type="button" onClick={onRetryPartial}>Check again</button> : <span>Try again later.</span>}
+        </div> : null}
       </>
     );
   }
@@ -87,10 +78,10 @@ export function CompletedScanOutcome({
   if (confirmedEmpty > 0 && unverified > 0) {
     return <>
       <div className="outcome-announcement" role="status">
-        <span className="state-label">Partial results</span>
-        <h3>No openings in the calendars we verified</h3>
+        <span className="state-label">Search incomplete</span>
+        <h3>No openings found yet</h3>
         {coverage}
-        <p>The other {unverified === 1 ? "calendar may" : "calendars may"} still have open times.{retryableCount === 0 ? " Try again later, or check the official list." : ""}</p>
+        {retryableCount === 0 ? <p>Try again later, or check the official list.</p> : null}
         <small>{checkedLabel}{checkedRange ? ` · Searched ${checkedRange}` : ""}</small>
       </div>
       <div className="outcome-actions">

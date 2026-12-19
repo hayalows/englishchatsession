@@ -1118,6 +1118,12 @@ export function AvailabilityBoard() {
 ) : null}
             <details className="finder-trust">
               <summary>How availability is checked</summary>
+              {hasFoundOpenings && retryPlan.missing.length > 0 ? (
+                <div className="coverage-footnote">
+                  <span>Some calendars couldn’t be checked.</span>
+                  {retryPlan.eligible.length > 0 ? <button type="button" onClick={retryRemaining}>Check again</button> : <span>Try again later.</span>}
+                </div>
+              ) : null}
               {hasFoundOpenings ? (
 <div className="finder-source" aria-label="Volunteer list status">
               <span className={`live-dot ${message ? "error" : ""}`} aria-hidden="true" />

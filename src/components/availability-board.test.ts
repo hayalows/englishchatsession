@@ -79,6 +79,20 @@ describe("finder state cues", () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion:reduce\) \{\s*\.conversation-fill-light \{ display:none;animation:none; /);
   });
 
+  it("keeps the positive partial note and targeted action in the same native disclosure", () => {
+    const disclosure = boardSource.match(/<details className="finder-trust">[\s\S]*?<\/details>/)?.[0];
+    expect(disclosure).toContain("<summary>How availability is checked</summary>");
+    expect(disclosure).toContain("hasFoundOpenings && retryPlan.missing.length > 0");
+    expect(disclosure).toContain("Some calendars couldn’t be checked.");
+    expect(disclosure).toContain('retryPlan.eligible.length > 0 ? <button type="button" onClick={retryRemaining}>Check again</button>');
+    expect(disclosure).toContain("<span>Try again later.</span>");
+    expect(boardSource.match(/Some calendars couldn’t be checked\./g)).toHaveLength(1);
+  });
+
+  it("keeps the named-search restart above the positive outcome", () => {
+    expect(boardSource).toContain('className="new-results-search" onClick={openScanControls} type="button">{singleScannedTutor ? "Search another volunteer" : "New search"}');
+  });
+
   it("keeps volunteer-name search behind progressive disclosure", () => {
     expect(boardSource).toContain("Looking for a specific volunteer?");
     expect(boardSource).toContain('disabled={scanMode !== "name"}');

@@ -30,25 +30,47 @@ function renderOutcome(overrides: Partial<Parameters<typeof CompletedScanOutcome
 }
 
 describe("completed scan outcome", () => {
+  it("leads with the student's confirmed options and distinguishes checked time from date range", () => {
+    const markup = renderOutcome({available:25, nextWeek:19, later:6, confirmedEmpty:169, unverifiedCount:22,
+      retryableCount:22, onRetryPartial:vi.fn(), checkedTime:"19 Dec 2026, 07:30", checkedRange:"19 Dec–16 Feb 2027"});
+    expect(markup).toContain("25 volunteers with open times");
+    expect(markup).toContain("Last checked");
+    expect(markup).toContain("19 Dec 2026, 07:30");
+    expect(markup).toContain("Dates searched");
+    expect(markup).toContain("19 Dec–16 Feb 2027");
+    expect(markup).toMatch(/<b>19<\/b> next week/);
+    expect(markup).toMatch(/<b>6<\/b> later/);
+    expect(markup).not.toMatch(/Partial results|194 of 216|Retry 22|couldn’t be checked|>Check again</);
+  });
+  it("does not warn or offer a partial retry when all are verified", () => {
+    const markup = renderOutcome({available:2,unverifiedCount:0,confirmedEmpty:3,thisWeek:2});
+    expect(markup).not.toMatch(/couldn’t be checked|>Check again</);
+  });
+  it("never offers a targeted retry when no unresolved calendar is eligible", () => {
+    const markup = renderOutcome({available:2,unverifiedCount:8,retryableCount:0,onRetryPartial:vi.fn()});
+    expect(markup).toContain("2 volunteers with open times");
+    expect(markup).not.toMatch(/Try again later|couldn’t be checked|>Check again</);
+  });
   it("separates confirmed empty from unknown checks and labels a targeted retry", () => {
     const markup = renderOutcome({confirmedEmpty:1, temporarilyUnavailable:0, temporaryErrors:99, unverifiedCount:99, retryableCount:99, onRetryPartial: vi.fn()});
-    expect(markup).toContain("Partial results");
-    expect(markup).toContain("No openings in the calendars we verified");
-    expect(markup).toContain("1 of 100 calendars verified.");
-    expect(markup).toContain("99 are still unverified.");
-    expect(markup).toContain("Retry 99 calendars");
+    expect(markup).toContain("Search incomplete");
+    expect(markup).toContain("No openings found yet");
+    expect(markup).not.toContain("1 of 100 calendars verified.");
+    expect(markup).toContain("They may still have openings.");
+    expect(markup).toContain("Check again");
     expect(markup).not.toContain("No sessions available right now");
   });
   it("does not promise a retry while all unresolved calendars are cooling down", () => {
     const markup = renderOutcome({confirmedEmpty:2, temporarilyUnavailable:3, retryableCount:0});
-    expect(markup).toContain("2 of 5 calendars verified.");
+    expect(markup).toContain("Try again later");
     expect(markup).toContain("Official volunteer list");
-    expect(markup).not.toContain("Retry 3 calendars");
+    expect(markup).not.toMatch(/Retry 3 calendars|>Check again</);
   });
-  it("shows mixed coverage even when real openings were found", () => {
+  it("keeps diagnostic counts and the retry out of the positive result summary", () => {
     const markup = renderOutcome({available:3, confirmedEmpty:180, temporarilyUnavailable:40, temporaryErrors:2, thisWeek:1});
     expect(markup).toContain("3 volunteers with open times");
-    expect(markup).toContain("183 of 225 calendars verified.");
+    expect(markup).not.toContain("183 of 225 calendars verified.");
+    expect(markup).not.toMatch(/couldn’t be checked|>Check again</);
     expect(markup).toContain("View available sessions");
   });
   it("limits a truly empty search to the checked dates", () => {
@@ -68,7 +90,6 @@ describe("completed scan outcome", () => {
     expect(markup).toContain("Kofi Mensah has available sessions");
     expect(markup).toContain("View Kofi Mensah’s available dates below");
     expect(markup).toContain("View Kofi Mensah’s sessions");
-    expect(markup).toContain("Search another volunteer");
     expect(markup).not.toContain("1 volunteer with open times");
   });
 

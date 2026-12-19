@@ -1013,7 +1013,7 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
 .student-search-meta div { display:grid;grid-template-columns:minmax(6.2em,auto) minmax(0,1fr);gap:.8rem; }
 .student-search-meta strong { color:var(--navy-700);font-weight:600; }
 .student-search-meta p { margin:0; }
-.coverage-footnote { display:flex;flex-wrap:wrap;gap:0 .48rem;align-items:center;font-size:.79rem;color:var(--muted);line-height:1.4;margin-top:-.4rem; }
+.coverage-footnote { display:flex;flex-wrap:wrap;gap:0 .48rem;align-items:center;font-size:.79rem;color:var(--muted);line-height:1.4;margin-top:.45rem; }
 .coverage-footnote button { min-height:44px; }
 .student-openings .finder-trust { border-top:1px solid var(--line);padding-top:.4rem; }
 .student-openings .finder-trust .finder-source { margin:.65rem 0; }

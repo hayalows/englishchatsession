@@ -67,10 +67,6 @@ export function CompletedScanOutcome({
           {checkedRange ? <div><span>Dates searched</span><strong>{checkedRange}</strong></div> : null}
           {isStale ? <p>Checked earlier · Availability may have changed.</p> : null}
         </div>
-        {unverified > 0 ? <div className="coverage-footnote">
-          <span>Some calendars couldn’t be checked.</span>
-          {retryableCount > 0 && onRetryPartial ? <button type="button" onClick={onRetryPartial}>Check again</button> : <span>Try again later.</span>}
-        </div> : null}
       </>
     );
   }

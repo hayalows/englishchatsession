@@ -61,3 +61,32 @@ export function chooseRecommendedView(counts: {
 export function limitVisibleResults<T>(results: T[], limit: number) {
   return results.slice(0, Math.max(0, limit));
 }
+
+/** Project every displayed field from the same local-day selection. A volunteer
+ * can appear in several weeks; a count never substitutes for an appointment. */
+export function openingsForView(result: SlotResult | undefined, view: RecommendedView, weekday: number | null, now: Date): SlotResult | undefined {
+  if (result?.status !== "available") return undefined;
+  const today = localDateKey(now.toISOString())!;
+  const keepDate = (date: string) => date >= today &&
+    (view === "best" || (view === "this_week" ? isDateInWeek(date, 0, now) : view === "next_week" ? isDateInWeek(date, 1, now) : !isDateInWeek(date, 0, now) && !isDateInWeek(date, 1, now))) &&
+    (weekday === null || new Date(date + "T12:00:00").getDay() === weekday);
+  const timed = Array.isArray(result.availableTimes) && result.availableTimes.length > 0;
+  const availableTimes = timed ? (result.availableTimes ?? []).filter(value => {
+    const date = localDateKey(value);
+    return date !== null && keepDate(date) && Date.parse(value) >= now.getTime();
+  }).sort((l, r) => Date.parse(l) - Date.parse(r)) : undefined;
+  const availableDates = timed ? [...new Set((availableTimes ?? []).map(value => localDateKey(value)!))] : result.availableDates.filter(keepDate);
+  return availableDates.length ? { ...result, availableDates, availableTimes } : undefined;
+}
+
+/** Older saved responses are not trusted to contain arrays, dates or times. */
+export function isReadableSavedResult(raw: unknown): raw is SlotResult {
+  if (!raw || typeof raw !== "object") return false;
+  const r = raw as Partial<SlotResult>;
+  const validDate = (s: unknown) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(s + "T12:00:00Z").toISOString().slice(0, 10) === s;
+  return ["available", "none_in_view", "unknown", "failed"].includes(r.status ?? "") &&
+    Array.isArray(r.availableDates) && r.availableDates.every(s => {try {return validDate(s);} catch {return false;}}) &&
+    (r.availableTimes === undefined || (Array.isArray(r.availableTimes) && r.availableTimes.every(v => typeof v === "string" && Number.isFinite(Date.parse(v))))) &&
+    typeof r.checkedAt === "string" && Number.isFinite(Date.parse(r.checkedAt)) &&
+    (r.status !== "available" || !!r.availableTimes?.length || r.availableDates.length > 0);
+}

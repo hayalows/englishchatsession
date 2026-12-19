@@ -30,41 +30,33 @@ function renderOutcome(overrides: Partial<Parameters<typeof CompletedScanOutcome
 }
 
 describe("completed scan outcome", () => {
-  it("shows a calm empty state without operational counts or retry-problem controls", () => {
-    const markup = renderOutcome();
-
-    expect(markup).toContain("Scan complete");
-    expect(markup).toContain("No sessions available right now");
-    expect(markup).toContain("We checked every volunteer calendar ready now");
-    expect(markup).toContain("Searched 29 Jul–27 Sept 2026");
-    expect(markup).toContain("Checked just now");
-    expect(markup).toContain("Check again");
-    expect(markup).toContain("New search");
-    expect(markup).not.toContain("210");
-    expect(markup).not.toContain("36");
-    expect(markup).not.toContain("links unavailable");
-    expect(markup).not.toContain("could not verify");
-    expect(markup).not.toContain("Try problem checks again");
+  it("separates confirmed empty from unknown checks and labels a targeted retry", () => {
+    const markup = renderOutcome({confirmedEmpty:1, temporarilyUnavailable:0, temporaryErrors:99, unverifiedCount:99, retryableCount:99, onRetryPartial: vi.fn()});
+    expect(markup).toContain("Partial results");
+    expect(markup).toContain("No openings in the calendars we verified");
+    expect(markup).toContain("1 of 100 calendars verified.");
+    expect(markup).toContain("99 are still unverified.");
+    expect(markup).toContain("Retry 99 calendars");
+    expect(markup).not.toContain("No sessions available right now");
   });
-
-  it("shows openings without mentioning failed or unavailable calendars", () => {
-    const markup = renderOutcome({
-      available: 3,
-      confirmedEmpty: 180,
-      later: 1,
-      nextWeek: 1,
-      temporarilyUnavailable: 40,
-      temporaryErrors: 2,
-      thisWeek: 1,
-    });
-
+  it("does not promise a retry while all unresolved calendars are cooling down", () => {
+    const markup = renderOutcome({confirmedEmpty:2, temporarilyUnavailable:3, retryableCount:0});
+    expect(markup).toContain("2 of 5 calendars verified.");
+    expect(markup).toContain("Official volunteer list");
+    expect(markup).not.toContain("Retry 3 calendars");
+  });
+  it("shows mixed coverage even when real openings were found", () => {
+    const markup = renderOutcome({available:3, confirmedEmpty:180, temporarilyUnavailable:40, temporaryErrors:2, thisWeek:1});
     expect(markup).toContain("3 volunteers with open times");
+    expect(markup).toContain("183 of 225 calendars verified.");
     expect(markup).toContain("View available sessions");
-    expect(markup).not.toContain("40");
-    expect(markup).not.toContain("temporary");
-    expect(markup).not.toContain("unavailable");
   });
-
+  it("limits a truly empty search to the checked dates", () => {
+    const markup = renderOutcome({temporarilyUnavailable:0});
+    expect(markup).toContain("No openings in the checked dates");
+    expect(markup).toContain("29 Jul–27 Sept 2026");
+    expect(markup).not.toContain("Partial results");
+  });
   it("personalizes an available result for one named volunteer", () => {
     const markup = renderOutcome({
       available: 1,

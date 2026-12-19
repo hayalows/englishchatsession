@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { checkBookingSlots, InvalidBookingUrlError } from "../../../lib/monitoring/slots";
+import { CalendarBackoffError, checkBookingSlots, InvalidBookingUrlError } from "../../../lib/monitoring/slots";
 import { createFixedWindowRateLimiter } from "../../../lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -69,6 +69,9 @@ export async function POST(request: NextRequest) {
       headers: { "Cache-Control": "no-store", ...rateHeaders },
     });
   } catch (error) {
+    if (error instanceof CalendarBackoffError) {
+      return noStoreJson({ message: error.message }, error.status, { ...rateHeaders, "Retry-After": String(error.retryAfter) });
+    }
     if (error instanceof InvalidBookingUrlError) {
       return noStoreJson({ message: error.message }, 400, rateHeaders);
     }

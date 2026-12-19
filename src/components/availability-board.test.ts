@@ -88,4 +88,9 @@ describe("finder state cues", () => {
     expect(boardSource).toContain("Choose a time on Google");
   });
 
+  it("names the volunteer in the booking and recheck controls without replacing their visible labels", () => {
+    expect(boardSource).toContain('Choose a time on Google for ${booking.tutor} (opens in a new tab)');
+    expect(boardSource).toContain('Check latest times for ${booking.tutor}');
+  });
+
 });

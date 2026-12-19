@@ -88,7 +88,7 @@ describe("completed scan outcome", () => {
     });
 
     expect(markup).toContain("Kofi Mensah has available sessions");
-    expect(markup).toContain("View Kofi Mensah’s available dates below");
+    expect(markup).toContain("Review Kofi Mensah’s dates, then choose your time on Google.");
     expect(markup).toContain("View Kofi Mensah’s sessions");
     expect(markup).not.toContain("1 volunteer with open times");
   });
@@ -173,6 +173,8 @@ describe("completed scan outcome", () => {
     expect(markup).toContain("Calendars are waiting briefly");
     expect(markup).toContain("Waiting calendars automatically return");
     expect(markup).toContain("No calendar has been removed permanently");
+    expect(markup).toContain("Official volunteer list");
+    expect(markup).not.toContain(">Check again<");
     expect(markup).not.toContain("No sessions available right now");
   });
 });

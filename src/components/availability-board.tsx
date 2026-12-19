@@ -37,6 +37,14 @@ import { fetchSlotResult, SlotRequestError } from "@/lib/slot-request";
 import { trackScanStarted } from "@/lib/analytics/client";
 
 type BookingPage = { tutor: string | null; bookingUrl: string };
+type ResultCardFocus = {
+  bookingUrl: string;
+  button: HTMLButtonElement;
+  startTop: number;
+  cancelled: boolean;
+  stop: () => void;
+};
+
 type Availability = { checkedAt: string; bookingPages: BookingPage[] };
 type ScanMode = "all" | "name";
 type ResultFilter = "best" | "this_week" | "next_week" | "later";
@@ -131,6 +139,35 @@ function isRecommendedDay(value: string) {
   return day === 2 || day === 5;
 }
 
+// A recheck can remove or regroup a card. While the request is outstanding,
+// deliberate movement takes precedence over a later focus fallback.
+function watchResultCardFocus(bookingUrl: string, button: HTMLButtonElement): ResultCardFocus {
+  const cancel = () => { attempt.cancelled = true; };
+  const onFocus = (event: FocusEvent) => {
+    if (event.target !== button && event.target !== document.body && event.target !== document.documentElement) cancel();
+  };
+  const onPointer = (event: PointerEvent) => {
+    if (!(event.target instanceof Node) || !button.contains(event.target)) cancel();
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (["Tab", "PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"].includes(event.key)) cancel();
+  };
+  const stop = () => {
+    document.removeEventListener("focusin", onFocus);
+    document.removeEventListener("pointerdown", onPointer, true);
+    document.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("wheel", cancel, true);
+    window.removeEventListener("touchmove", cancel, true);
+  };
+  const attempt = { bookingUrl, button, startTop: button.getBoundingClientRect().top, cancelled: false, stop };
+  document.addEventListener("focusin", onFocus);
+  document.addEventListener("pointerdown", onPointer, true);
+  document.addEventListener("keydown", onKey, true);
+  window.addEventListener("wheel", cancel, { capture: true, passive: true });
+  window.addEventListener("touchmove", cancel, { capture: true, passive: true });
+  return attempt;
+}
+
 function isCurrent(value?: string) {
   return Boolean(value && Date.now() - new Date(value).valueOf() < RESULT_STALE_AFTER_MS);
 }
@@ -222,6 +259,13 @@ export function AvailabilityBoard() {
   const completedResultsJumpRef = useRef(0);
   const siteHeaderRef = useRef<HTMLElement | null>(null);
   const firstResultHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const resultCardHeadingsRef = useRef(new Map<string, HTMLHeadingElement>());
+  const firstNewResultUrlRef = useRef<string | null>(null);
+  const availabilitySummaryRef = useRef<HTMLElement | null>(null);
+  const retryFocusRef = useRef<HTMLElement | null>(null);
+  const recheckButtonsRef = useRef(new Map<string, HTMLButtonElement>());
+  const recheckFocusRef = useRef<ResultCardFocus | null>(null);
+
   const controllerRef = useRef<AbortController | null>(null);
   const runIdRef = useRef(0);
   const autoSelectedRef = useRef<string | null>(null);
@@ -444,6 +488,9 @@ export function AvailabilityBoard() {
       }));
   }, [counts.available, filter, localNow, resultPages, slotResults]);
 
+  const selectedPeriodUnavailable = filter !== "best" && counts.available > 0 && counts[filter] === 0;
+  const selectedWeekdayUnavailable = weekdayFilter !== null && !weekdayOptions.some((option) => option.day === weekdayFilter);
+
   const limitedVisiblePages = useMemo(
     () => limitVisibleResults(visiblePages, visibleResultLimit),
     [visiblePages, visibleResultLimit],
@@ -520,8 +567,13 @@ export function AvailabilityBoard() {
   }, [filter, scan?.startedAt, weekdayFilter]);
 
   useEffect(() => {
-    if (weekdayOptions.length === 0 && weekdayFilter !== null) setWeekdayFilter(null);
-  }, [weekdayFilter, weekdayOptions.length]);
+    if (selectedPeriodUnavailable) {
+      setFilter("best");
+      setWeekdayFilter(null);
+    } else if (selectedWeekdayUnavailable) {
+      setWeekdayFilter(null);
+    }
+  }, [selectedPeriodUnavailable, selectedWeekdayUnavailable, filter, weekdayFilter]);
 
   useEffect(() => {
     if (!scan || scan.state === "running" || !initiatedScanRef.current) return;
@@ -541,6 +593,64 @@ export function AvailabilityBoard() {
     const top = window.scrollY + heading.getBoundingClientRect().top - headerHeight - 12;
     window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
   }, [resultsJump]);
+
+
+  useEffect(() => () => recheckFocusRef.current?.stop(), []);
+
+  useLayoutEffect(() => {
+    if (refreshingCard !== null || selectedPeriodUnavailable || selectedWeekdayUnavailable) return;
+    const attempt = recheckFocusRef.current;
+    if (!attempt) return;
+    recheckFocusRef.current = null;
+    attempt.stop();
+    const active = document.activeElement;
+    if (attempt.cancelled || (active !== document.body && active !== document.documentElement)) return;
+
+    // A focused node can be lost when its card moves to another result group,
+    // even if the same volunteer is still visible elsewhere in the list.
+    const stickyEnd = siteHeaderRef.current?.getBoundingClientRect().bottom ?? 0;
+    const inView = (element: HTMLElement | null | undefined) => {
+      if (!element?.isConnected) return false;
+      const rect = element.getBoundingClientRect();
+      return rect.width > 0 && rect.bottom > stickyEnd && rect.top < window.innerHeight;
+    };
+    const sameButton = recheckButtonsRef.current.get(attempt.bookingUrl);
+    const nearestButton = [...recheckButtonsRef.current.values()]
+      .filter((button) => !button.disabled && inView(button))
+      .sort((a, b) => Math.abs(a.getBoundingClientRect().top - attempt.startTop) - Math.abs(b.getBoundingClientRect().top - attempt.startTop))[0];
+    const nearestHeading = [document.getElementById("results-title"), document.getElementById("finder-title")].find(inView);
+    const target = inView(sameButton) && !sameButton?.disabled
+      ? sameButton
+      : nearestButton ?? nearestHeading ?? outcomeRef.current;
+    target?.focus({ preventScroll: true });
+  }, [refreshingCard, selectedPeriodUnavailable, selectedWeekdayUnavailable, slotResults]);
+
+  const revealBelowHeaderIfNeeded = useCallback((target: HTMLElement) => {
+    const box = target.getBoundingClientRect();
+    const headerBottom = siteHeaderRef.current?.getBoundingClientRect().bottom ?? 0;
+    if (box.top >= headerBottom + 8 && box.bottom <= window.innerHeight - 12) return;
+    const top = window.scrollY + box.top - headerBottom - 12;
+    window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
+  }, []);
+
+  useLayoutEffect(() => {
+    const bookingUrl = firstNewResultUrlRef.current;
+    if (!bookingUrl) return;
+    firstNewResultUrlRef.current = null;
+    const heading = resultCardHeadingsRef.current.get(bookingUrl);
+    if (!heading) return;
+    heading.focus({ preventScroll: true });
+    revealBelowHeaderIfNeeded(heading);
+  }, [visibleResultLimit, revealBelowHeaderIfNeeded]);
+
+  useLayoutEffect(() => {
+    const summary = retryFocusRef.current;
+    if (!summary) return;
+    // Keep the stable disclosure near the learner as the retry UI changes. If
+    // they move elsewhere while requests are pending, do not pull them back.
+    if (document.activeElement === summary) revealBelowHeaderIfNeeded(summary);
+    if (scan?.state !== "running") retryFocusRef.current = null;
+  }, [scan?.state, scan?.finishedAt, revealBelowHeaderIfNeeded]);
 
   const hasActiveCheck = counts.checking > 0 || refreshingCard !== null;
   const thisWeekLabel = displayWeekRange(thisWeekWindow?.start, thisWeekWindow?.end);
@@ -618,12 +728,8 @@ export function AvailabilityBoard() {
     if (hasActiveCheck) return;
     const requestRun = runIdRef.current;
     const name = booking.tutor ?? "this volunteer";
-    // The clicked row may disappear. Move keyboard focus once, before the
-    // request, never when it finishes or after the student tabs elsewhere.
-    if (document.activeElement === button) {
-      const headingId = counts.available > 1 ? "results-title" : "finder-title";
-      document.getElementById(headingId)?.focus();
-    }
+    recheckFocusRef.current?.stop();
+    recheckFocusRef.current = document.activeElement === button ? watchResultCardFocus(booking.bookingUrl, button) : null;
     setRefreshingCard(booking.bookingUrl);
     setCardAnnouncement(`Checking the latest times for ${name}.`);
     try {
@@ -641,12 +747,12 @@ export function AvailabilityBoard() {
     }
   }
 
-  async function startScan(pages = searchedPages, resumeFrom?: ScanReport) {
+  async function startScan(pages = searchedPages, resumeFrom?: ScanReport, focusOutcome = true) {
     const { paused, queued: queue } = planLinkChecks(pages, linkHealthRef.current);
     if (!pages.length) return;
     setRefreshingCard(null);
     setCardAnnouncement("");
-    initiatedScanRef.current = true;
+    initiatedScanRef.current = focusOutcome;
     if (!resumeFrom) appearanceTrackerRef.current.beginScan();
     setShowScanControls(false);
     setResultsExpired(false);
@@ -758,7 +864,7 @@ export function AvailabilityBoard() {
   }
 
   function requestScan() {
-    if (!searchedPages.length) return;
+    if (hasActiveCheck || loading || !searchedPages.length) return;
     trackScanStarted(scanMode);
     void startScan();
   }
@@ -768,10 +874,16 @@ export function AvailabilityBoard() {
     trackScanStarted(selectedPages.length === bookingPages.length ? "all" : "name");
     void startScan(selectedPages, {...scan, startedAt: new Date().toISOString(), completedUrls: []});
   }
-  function retryRemaining() {
+  function retryRemaining(fromAvailabilityDisclosure = false) {
     if (!scan || !retryPlan.eligible.length) return;
+    if (fromAvailabilityDisclosure && availabilitySummaryRef.current) {
+      // The Check again button disappears during the retry. Move focus before
+      // that happens, to the summary control that remains in the document.
+      retryFocusRef.current = availabilitySummaryRef.current;
+      retryFocusRef.current.focus({ preventScroll: true });
+    }
     trackScanStarted(selectedPages.length === bookingPages.length ? "all" : "name");
-    void startScan(retryPlan.missing, {...scan, startedAt: new Date().toISOString(), completedUrls: retryPlan.verified});
+    void startScan(retryPlan.missing, {...scan, startedAt: new Date().toISOString(), completedUrls: retryPlan.verified}, !fromAvailabilityDisclosure);
   }
 
   function clearResults() {
@@ -798,6 +910,13 @@ export function AvailabilityBoard() {
     setWeekdayFilter(null);
   }
 
+  function showMoreResults() {
+    const firstNew = visiblePages[visibleResultLimit];
+    if (!firstNew) return;
+    firstNewResultUrlRef.current = firstNew.bookingUrl;
+    setVisibleResultLimit((current) => current + INITIAL_RESULT_LIMIT);
+  }
+
   function showRecommendedResults() {
     setFilter(recommendedResultFilter);
     setWeekdayFilter(null);
@@ -814,6 +933,16 @@ export function AvailabilityBoard() {
     setScanMode("all");
     setQuery("");
     openScanControls();
+  }
+
+  function openAnotherSearch() {
+    if (singleScannedTutor) {
+      setScanMode("name");
+      setQuery("");
+      openScanControls();
+    } else {
+      openAllScanControls();
+    }
   }
 
   const recommendedResultFilter: ResultFilter = scanCounts.thisWeek
@@ -845,7 +974,13 @@ export function AvailabilityBoard() {
       >
         <div className="result-copy">
           <div className="result-title">
-            <h4>{booking.tutor ?? "English Chat volunteer"}</h4>
+            <h4
+              tabIndex={-1}
+              ref={(node) => {
+                if (node) resultCardHeadingsRef.current.set(booking.bookingUrl, node);
+                else resultCardHeadingsRef.current.delete(booking.bookingUrl);
+              }}
+            >{booking.tutor ?? "English Chat volunteer"}</h4>
             <span className="status-pill available">Open</span>
           </div>
           {earliest ? <p className="opening-time">{displayOpening(earliest)}</p> : null}
@@ -887,9 +1022,14 @@ export function AvailabilityBoard() {
           </a>
           <button
             aria-label={booking.tutor ? `Check latest times for ${booking.tutor}` : undefined}
+            aria-disabled={refreshingCard === booking.bookingUrl || undefined}
             className="secondary-button"
-            disabled={hasActiveCheck || scan?.state === "running"}
+            disabled={scan?.state === "running" || (hasActiveCheck && refreshingCard !== booking.bookingUrl)}
             onClick={(event) => void refreshResultCard(booking, event.currentTarget)}
+            ref={(node) => {
+              if (node) recheckButtonsRef.current.set(booking.bookingUrl, node);
+              else recheckButtonsRef.current.delete(booking.bookingUrl);
+            }}
             type="button"
           >
             {refreshingCard === booking.bookingUrl ? "Checking…" : "Check latest times"}
@@ -904,6 +1044,7 @@ export function AvailabilityBoard() {
   }
 
   const isSearchSetup = !scan || showScanControls;
+  const navOffersNewSearch = Boolean(scan && scan.state !== "running" && !showScanControls);
   const hasFoundOpenings = scan?.state === "complete" && !showScanControls && Boolean(availability) && scanCounts.available > 0;
   const scanButton = (
                 <button
@@ -939,7 +1080,11 @@ export function AvailabilityBoard() {
           <nav className="site-nav" aria-label="Main navigation">
             <a href="#how-it-works">How it works</a>
             <a href={PREPARE_PAGE} rel="noreferrer" target="_blank">Prepare <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" style={{ marginInlineStart: 3, flexShrink: 0 }}><path d="M4 12l8-8M5 4h7v7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg><span className="sr-only"> (opens in a new tab)</span></a>
-            <a className="nav-primary" href="#session-finder">Check availability</a>
+            <a className="nav-primary" href="#session-finder" onClick={(event) => {
+              if (!navOffersNewSearch || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              openAllScanControls();
+            }}>{navOffersNewSearch ? "New search" : "Check availability"}</a>
           </nav>
         </div>
       </header>
@@ -958,7 +1103,7 @@ export function AvailabilityBoard() {
                 <p className="eyebrow">{hasFoundOpenings ? "Your results" : scan && !showScanControls ? "Search summary" : "Volunteer calendars"}</p>
                 <h2 className={hasFoundOpenings ? "sr-only" : undefined} id="finder-title" tabIndex={-1}>{scan && !showScanControls ? "Your search" : "Check availability"}</h2>
               </div>
-              {hasFoundOpenings ? <button className="new-results-search" onClick={openScanControls} type="button">{singleScannedTutor ? "Search another volunteer" : "New search"}</button> : hasSavedScanState && scan?.state !== "running" && (!scan || showScanControls) ? (
+              {hasFoundOpenings ? <button className="new-results-search" onClick={openAnotherSearch} type="button">{singleScannedTutor ? "Search another volunteer" : "New search"}</button> : hasSavedScanState && scan?.state !== "running" && (!scan || showScanControls) ? (
                 <button className="quiet-button" onClick={clearResults} type="button">Clear results</button>
               ) : null}
             </div>
@@ -985,7 +1130,7 @@ export function AvailabilityBoard() {
                       <path d="M35 15h21a7 7 0 0 1 7 7v10a7 7 0 0 1-7 7h-2v6l-9-6H35a7 7 0 0 1-7-7V22a7 7 0 0 1 7-7Z" fill="#d3e6df" stroke="#4b7d77" strokeWidth="1.6" strokeLinejoin="round"/>
                       <path d="M40 25h13m-13 5h8" stroke="#4b7d77" strokeWidth="1.8" strokeLinecap="round"/>
                     </g>
-                    <g key={Math.floor(4*scan.completed/Math.max(1,scan.total))} className="conversation-question">
+                    <g className="conversation-question">
                       <path d="M12 4h23a7 7 0 0 1 7 7v11a7 7 0 0 1-7 7H21l-9 7v-7a7 7 0 0 1-7-7V11a7 7 0 0 1 7-7Z" fill="#fafdfa" stroke="#0b595c" strokeWidth="2.1" strokeLinejoin="round"/>
                       <circle cx="16" cy="16.5" r="1.8" fill="#0b595c"/><circle cx="23.5" cy="16.5" r="1.8" fill="#0b595c"/><circle cx="31" cy="16.5" r="1.8" fill="#0b595c"/>
                     </g>
@@ -994,7 +1139,7 @@ export function AvailabilityBoard() {
                 </div>
                 <div className="conversation-meter">
                   <div className="conversation-numbers"><span><b>{scan.completed}</b> of {scan.total} calendars checked</span><strong>{Math.round(scan.completed/scan.total*100)}%</strong></div>
-                  <div aria-label="Calendars checked" aria-valuemax={scan.total} aria-valuemin={0} aria-valuenow={scan.completed} className="progress-track" role="progressbar"><span style={{width: `${scan.completed / scan.total * 100}%`}}><i aria-hidden="true" className="conversation-fill-light" key={Math.floor(4 * scan.completed / Math.max(1, scan.total))} /></span></div>
+                  <div aria-label="Calendars checked" aria-valuemax={scan.total} aria-valuemin={0} aria-valuenow={scan.completed} className="progress-track" role="progressbar"><span style={{width: `${scan.completed / scan.total * 100}%`}}><i aria-hidden="true" className="conversation-fill-light" /></span></div>
                 </div>
                 <p className="conversation-progress-note">{scanCounts.available ? <><b>{scanCounts.available} {scanCounts.available === 1 ? "volunteer has" : "volunteers have"} open times.</b> See results below as we check.</> : "Openings appear below as we find them."}</p>
                 <div className="finder-progress-footer conversation-progress-footer">
@@ -1037,9 +1182,9 @@ export function AvailabilityBoard() {
                     onCheckAgain={repeatSearch}
                     unverifiedCount={retryPlan.missing.length}
                     retryableCount={retryPlan.eligible.length}
-                    onRetryPartial={retryRemaining}
+                    onRetryPartial={() => retryRemaining()}
                     onFindAny={openAllScanControls}
-                    onNewSearch={openScanControls}
+                    onNewSearch={openAnotherSearch}
                     onViewSessions={showRecommendedResults}
                     singleTutor={singleScannedTutor}
                     temporarilyUnavailable={scanCounts.unavailable}
@@ -1075,13 +1220,14 @@ export function AvailabilityBoard() {
                   id="volunteer-name-search"
                 >
                   <div>
-                    <div className="finder-search">
+                    <form className="finder-search" onSubmit={(event) => { event.preventDefault(); if (scanMode === "name") requestScan(); }}>
                       <label className="search-field">
                         <span>Volunteer name</span>
                         <input
                           aria-describedby="name-search-help"
                           autoComplete="off"
                           disabled={scanMode !== "name"}
+                          enterKeyHint="search"
                           list="volunteer-names"
                           onChange={(event) => setQuery(event.target.value)}
                           placeholder="Start typing a name"
@@ -1099,7 +1245,7 @@ export function AvailabilityBoard() {
                             ? `${searchedPages.length} matching volunteer${searchedPages.length === 1 ? "" : "s"} ready to check.`
                             : "We couldn’t find that name. Check the spelling or find any opening instead."}
                       </p>
-                    </div>
+                    </form>
                   </div>
                 </div>
 
@@ -1118,11 +1264,11 @@ export function AvailabilityBoard() {
             </div>
 ) : null}
             <details className="finder-trust">
-              <summary>How availability is checked</summary>
+              <summary ref={availabilitySummaryRef}>How availability is checked</summary>
               {hasFoundOpenings && retryPlan.missing.length > 0 ? (
                 <div className="coverage-footnote">
                   <span>Some calendars couldn’t be checked.</span>
-                  {retryPlan.eligible.length > 0 ? <button type="button" onClick={retryRemaining}>Check again</button> : <span>Try again later.</span>}
+                  {retryPlan.eligible.length > 0 ? <button type="button" onClick={() => retryRemaining(true)}>Check again</button> : <span>Try again later.</span>}
                 </div>
               ) : null}
               {hasFoundOpenings ? (
@@ -1151,7 +1297,7 @@ export function AvailabilityBoard() {
         <section className="panel results-panel" id="availability-results" aria-labelledby="results-title">
           <div className="results-overview">
             <div>
-              <p className="eyebrow">{scan?.state === "running" ? "Live results" : "Your results"}</p>
+              <p className="eyebrow">{scan?.state === "running" ? "Live results" : showScanControls ? "Previous results" : "Your results"}</p>
               <h2 id="results-title" tabIndex={-1}>
                 {scan?.state === "running"
                   ? "Confirmed openings appear here"
@@ -1181,9 +1327,9 @@ export function AvailabilityBoard() {
               </div>
               {counts.available > 0 ? (
                 <div className="results-help-content" id="results-help-content" hidden={!showResultsHelp}>
-                  <p><strong>Open:</strong> Google returned at least one appointment time when this calendar was checked.</p>
-                  <p><strong>Starred dates:</strong> Tuesday and Friday are recommended. Other days are available too.</p>
-                  <p><strong>Book on Google:</strong> choose the exact time on the volunteer’s official appointment page.</p>
+                  <p><strong>Open:</strong> This calendar had an opening when we checked.</p>
+                  <p><strong>Starred dates:</strong> A star marks a recommended Tuesday or Friday. It isn’t a booking requirement.</p>
+                  <p><strong>Choose a time on Google:</strong> Book directly on the volunteer’s calendar.</p>
                 </div>
               ) : null}
             </div>
@@ -1280,7 +1426,7 @@ export function AvailabilityBoard() {
           {visiblePages.length > visibleResultLimit ? (
             <button
               className="show-more-results"
-              onClick={() => setVisibleResultLimit((current) => current + INITIAL_RESULT_LIMIT)}
+              onClick={showMoreResults}
               type="button"
             >
               Show more

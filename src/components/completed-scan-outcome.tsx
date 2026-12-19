@@ -45,12 +45,13 @@ export function CompletedScanOutcome({
   const unverified = unverifiedCount ?? temporarilyUnavailable + temporaryErrors;
   const coverage = <p>Some calendars couldn’t be checked. They may still have openings.</p>;
   const retryLabel = "Check again";
+  const officialList = <a className="booking-link primary" href="https://sites.google.com/view/english-chat-student-center/Scheduling?authuser=0" target="_blank" rel="noreferrer">Official volunteer list <span aria-hidden="true">↗</span><span className="sr-only">(opens in a new tab)</span></a>;
   if (available > 0) {
     return (
       <>
         <div className="outcome-announcement" role="status">
           <h3>{singleTutor ? `${singleTutor} has available sessions` : `${available} volunteer${available === 1 ? "" : "s"} with open times`}</h3>
-          <p>{singleTutor ? `View ${singleTutor}’s available dates below, then book the exact time on Google.` : "Choose an opening below, then book your time on Google."}</p>
+          <p>{singleTutor ? `Review ${singleTutor}’s dates, then choose your time on Google.` : "Choose a volunteer, then pick your time on Google."}</p>
           <ul className="date-summary" aria-label="Volunteers with openings by period">
             {thisWeek > 0 ? <li><b>{thisWeek}</b> this week</li> : null}
             {nextWeek > 0 ? <li><b>{nextWeek}</b> next week</li> : null}
@@ -82,7 +83,7 @@ export function CompletedScanOutcome({
       </div>
       <div className="outcome-actions">
         {retryableCount > 0 && onRetryPartial ? <button onClick={onRetryPartial} type="button">{retryLabel}</button> :
-          <a className="booking-link primary" href="https://sites.google.com/view/english-chat-student-center/Scheduling?authuser=0" target="_blank" rel="noreferrer">Official volunteer list <span aria-hidden="true">↗</span><span className="sr-only">(opens in a new tab)</span></a>}
+          officialList}
         <button className="quiet-button" onClick={onNewSearch} type="button">New search</button>
       </div>
     </>;
@@ -112,7 +113,8 @@ export function CompletedScanOutcome({
   }
 
   const onlyPausedCalendar = Boolean(singleTutor && temporarilyUnavailable > 0 && temporaryErrors === 0);
-  const everyCalendarWaiting = Boolean(!singleTutor && temporarilyUnavailable > 0 && temporaryErrors === 0);
+  const noEligibleCalendar = !singleTutor && unverified > 0 && retryableCount === 0 && temporarilyUnavailable > 0;
+  const everyCalendarWaiting = noEligibleCalendar && temporaryErrors === 0;
   return (
     <>
       <div className="outcome-announcement" role="status">
@@ -133,7 +135,9 @@ export function CompletedScanOutcome({
               ? "No volunteer calendar is ready to check right now. Waiting calendars automatically return to a future search."
               : singleTutor
                 ? `Google did not return enough reliable information to confirm ${singleTutor}’s availability. This does not mean there are no sessions.`
-                : "Google did not return enough reliable information to confirm whether sessions are available. Please try again in a moment."}
+                : noEligibleCalendar
+                  ? "We couldn’t confirm any openings. You can try the official list while the calendar checks recover."
+                  : "Google did not return enough reliable information to confirm whether sessions are available. Please try again in a moment."}
         </p>
         <small>
           {onlyPausedCalendar
@@ -144,9 +148,11 @@ export function CompletedScanOutcome({
         </small>
       </div>
       <div className="outcome-actions">
-        <button onClick={onlyPausedCalendar ? onFindAny : onCheckAgain} type="button">
-          {onlyPausedCalendar ? "Search all volunteers" : "Check again"}
-        </button>
+        {noEligibleCalendar ? officialList : (
+          <button onClick={onlyPausedCalendar ? onFindAny : retryableCount > 0 && onRetryPartial ? onRetryPartial : onCheckAgain} type="button">
+            {onlyPausedCalendar ? "Search all volunteers" : "Check again"}
+          </button>
+        )}
         {!onlyPausedCalendar ? (
           <button className="quiet-button" onClick={onNewSearch} type="button">
             {singleTutor ? "Search another volunteer" : "New search"}

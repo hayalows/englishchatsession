@@ -561,6 +561,7 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
 .recommended-date-mark { color: #80551c; flex: none; font-size: .85em; line-height: 1; }
 .date-list > span.more-dates { background: white; color: var(--muted); }
 .result-actions { align-items: stretch; display: flex; gap: .5rem; }
+.result-actions button[aria-disabled="true"] { cursor: wait; opacity: .7; box-shadow: inset 0 0 0 1px var(--line-strong); }
 .result-actions button, .booking-link { font-size: .79rem; min-height: 48px; white-space: nowrap; width: fit-content; }
 .booking-link {
   align-items: center;
@@ -832,19 +833,19 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
 
 /* The shared hero headline: a softer lead-in and the service name in our
    existing deep teal. Both lines may wrap naturally at enlarged text sizes. */
-.hero h1 {
+.hero:is(.home-hero, .has-search) h1 {
   font-weight: 660;
   letter-spacing: -.036em;
   line-height: 1.02;
   max-width: 100%;
 }
-.hero .chat-title-accent {
+.hero:is(.home-hero, .has-search) .chat-title-accent {
   color: var(--teal-700);
   display: block;
   font-weight: 750;
 }
 @media (max-width: 700px) {
-  .hero h1 {
+  .hero:is(.home-hero, .has-search) h1 {
     letter-spacing: -.03em;
     line-height: 1.04;
     margin-bottom: max(.3rem, calc(.62rem - .1em));
@@ -853,7 +854,7 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
 
 /* Desktop-only refinement of the approved home headline. */
 @media (min-width: 1024px) {
-  .hero h1 { letter-spacing: -.042em; }
+  .hero:is(.home-hero, .has-search) h1 { letter-spacing: -.042em; }
 }
 
 /* Optional desktop-only ruled margins. No artwork or extra requests. */
@@ -1004,14 +1005,11 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
 .student-openings .finder-trust { border-top:1px solid var(--line);padding-top:.4rem; }
 .student-openings .finder-trust .finder-source { margin:.65rem 0; }
 @media(max-width:700px){.student-openings .outcome-actions button { width:100%; } }
-/* A public-calendar check is not a live conversation. This silent, decorative
-   exchange only acknowledges real progress milestones; it never loops. */
+/* The decorative conversation mark is mounted only while checking calendars. */
 .finder-progress.conversation-progress{background:#f4f8f5;color:var(--ink);box-shadow:inset 0 0 0 1px #c9dcd5;gap:.83rem;padding:1.06rem;}
 .conversation-progress-title{display:flex;align-items:center;gap:.72rem;}
 .conversation-progress-title h3{margin:0;font-size:clamp(1.12rem,3.9vw,1.47rem);font-weight:760;letter-spacing:-.032em;line-height:1.16;text-wrap:balance;}
 .conversation-mark{width:3.42rem;height:auto;flex:none;overflow:visible;}
-.conversation-question{animation:conversation-answer-in 360ms cubic-bezier(.18,.7,.26,1) both;}
-@keyframes conversation-answer-in{from{transform:translate(-1.5px,2px);opacity:.55}to{transform:translate(0,0);opacity:1}}
 .conversation-meter{display:grid;gap:.38rem;}
 .conversation-numbers{display:flex;align-items:baseline;gap:.7rem;justify-content:space-between;font-size:.78rem;color:#344d50;font-variant-numeric:tabular-nums;}
 .conversation-numbers strong{color:#155c59;font-size:.9rem;}
@@ -1022,23 +1020,39 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
 .conversation-progress .conversation-progress-footer{padding-top:.54rem;border-top:1px solid #d2dfd8;}
 .conversation-progress-footer .stop-button{background:transparent;box-shadow:inset 0 0 0 1px #98b4ac;color:#174e49;min-height:44px;padding:.4rem .83rem;}
 .conversation-progress-footer .stop-button:hover{background:#e6f0ea;}
-@media(prefers-reduced-motion:reduce){.conversation-question{animation:none;}.conversation-progress .progress-track span{transition:none;}}
 
-/* The light passes once per completed quarter, in the measured fill only. */
+/* Two soft glints drift inside the verified green fill. The actual fill width
+   is independent of the animation and stays empty until a check completes. */
 .conversation-fill-light {
-  animation: conversation-fill-sweep 1.38s cubic-bezier(.35,.04,.29,.98) both;
-  background:linear-gradient(90deg,transparent 2%,#65a39144 25%,#a1c6a96f 46%,#d8d8a667 57%,#88b9a43d 76%,transparent 98%);
-  border-radius:inherit;
-  inset:0;
-  pointer-events:none;
-  position:absolute;
+  background: radial-gradient(ellipse 18% 220% at 30% 50%, #b9e4cdb0, #b9e4cd00),
+    radial-gradient(ellipse 17% 220% at 70% 53%, #e4e4abd0, #e4e4ab00);
+  border-radius: inherit;
+  inset: 0;
+  opacity: .62;
+  pointer-events: none;
+  position: absolute;
 }
-@keyframes conversation-fill-sweep {
-  from { transform:translateX(-108%); }
-  to { transform:translateX(108%); }
+@media (prefers-reduced-motion: no-preference) {
+  .conversation-fill-light { animation: conversation-fill-drift 3.6s ease-in-out infinite alternate; }
+  .conversation-question { animation: conversation-front-drift 4.8s ease-in-out infinite; }
+  .conversation-answer { animation: conversation-back-drift 4.8s 650ms ease-in-out infinite; }
 }
-@media (prefers-reduced-motion:reduce) {
-  .conversation-fill-light { display:none;animation:none; }
+@keyframes conversation-fill-drift {
+  from { transform: translateX(-24%); }
+  to { transform: translateX(24%); }
+}
+@keyframes conversation-front-drift {
+  0%, 100% { transform: translateY(0); }
+  48% { transform: translateY(-2.6px); }
+}
+@keyframes conversation-back-drift {
+  0%, 100% { transform: translateY(0); }
+  48% { transform: translateY(1.8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .conversation-fill-light { display: none; animation: none; }
+  .conversation-question, .conversation-answer { animation: none; }
+  .conversation-progress .progress-track span { transition: none; }
 }
 
 
@@ -1075,3 +1089,10 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
     color: var(--ink); background: var(--surface); font: inherit; font-size: .81rem;
   }
 }
+
+/* Enlarge text without pushing any active-loader control out of its card. */
+.finder-progress.conversation-progress { grid-template-columns: minmax(0, 1fr); }
+.conversation-progress-title, .conversation-numbers, .conversation-progress-footer { flex-wrap: wrap; }
+.conversation-progress-title h3 { flex: 1 1 min(100%, 9rem); min-width: 0; overflow-wrap: anywhere; }
+.conversation-numbers > span, .conversation-progress-footer > span { flex: 1 1 min(100%, 6rem); min-width: 0; overflow-wrap: anywhere; }
+.conversation-progress-footer > .stop-button { max-inline-size: 100%; white-space: normal; }

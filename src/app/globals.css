@@ -993,3 +993,64 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
   .results-panel .result-actions > button[data-state="error"]::after { content: "Try copying again"; }
   .results-panel .result-actions > button[data-state] > span[aria-hidden] { flex: 0 0 22px; }
 }
+
+/* A successful search is led by the openings; incomplete coverage stays visible
+   without implying the confirmed sessions are a warning. */
+.student-openings .quick-finder-heading { align-items:center; min-height:2.5rem; }
+.student-openings .quick-finder-heading .eyebrow { margin:0; }
+.new-results-search,.coverage-footnote button { background:transparent;color:var(--teal-700);padding:.2rem .15rem;min-height:44px;box-shadow:none;border:0;border-radius:.25rem;text-decoration:underline;text-underline-offset:3px;font-weight:700;font-size:.8rem; }
+.new-results-search:hover,.coverage-footnote button:hover { background:var(--teal-50);box-shadow:none; }
+.student-openings .finder-outcome.complete { background:transparent;padding:0;box-shadow:none;border:0;gap:.95rem; }
+.student-openings .outcome-announcement { gap:.48rem; }
+.student-openings .outcome-announcement h3 { color:var(--ink);font-size:clamp(1.55rem,3vw,2rem);letter-spacing:-.04em;line-height:1.12;max-width:24ch;margin:0;text-wrap:pretty; }
+.student-openings .outcome-announcement>p { font-size:.9rem;line-height:1.45; }
+.date-summary { display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem;color:var(--muted);padding:0;margin:.35rem 0 0;list-style:none;font-size:.91rem; }
+.date-summary li { margin:0;display:flex;align-items:baseline;gap:.32rem; }
+.date-summary b { font-size:1.15em;line-height:1.2;font-weight:780;color:var(--ink); }
+.student-openings .outcome-actions { padding:0; }
+.student-openings .outcome-actions button { display:inline-flex;align-items:center;justify-content:center;gap:.55rem; }
+.student-search-meta { display:grid;gap:.38rem;padding:.72rem 0 0;border-top:1px solid var(--line);font-size:.77rem;line-height:1.45;color:var(--muted); }
+.student-search-meta div { display:grid;grid-template-columns:minmax(6.2em,auto) minmax(0,1fr);gap:.8rem; }
+.student-search-meta strong { color:var(--navy-700);font-weight:600; }
+.student-search-meta p { margin:0; }
+.coverage-footnote { display:flex;flex-wrap:wrap;gap:0 .48rem;align-items:center;font-size:.79rem;color:var(--muted);line-height:1.4;margin-top:.45rem; }
+.coverage-footnote button { min-height:44px; }
+.student-openings .finder-trust { border-top:1px solid var(--line);padding-top:.4rem; }
+.student-openings .finder-trust .finder-source { margin:.65rem 0; }
+@media(max-width:700px){.student-openings .outcome-actions button { width:100%; } }
+/* A public-calendar check is not a live conversation. This silent, decorative
+   exchange only acknowledges real progress milestones; it never loops. */
+.finder-progress.conversation-progress{background:#f4f8f5;color:var(--ink);box-shadow:inset 0 0 0 1px #c9dcd5;gap:.83rem;padding:1.06rem;}
+.conversation-progress-title{display:flex;align-items:center;gap:.72rem;}
+.conversation-progress-title h3{margin:0;font-size:clamp(1.12rem,3.9vw,1.47rem);font-weight:760;letter-spacing:-.032em;line-height:1.16;text-wrap:balance;}
+.conversation-mark{width:3.42rem;height:auto;flex:none;overflow:visible;}
+.conversation-question{animation:conversation-answer-in 360ms cubic-bezier(.18,.7,.26,1) both;}
+@keyframes conversation-answer-in{from{transform:translate(-1.5px,2px);opacity:.55}to{transform:translate(0,0);opacity:1}}
+.conversation-meter{display:grid;gap:.38rem;}
+.conversation-numbers{display:flex;align-items:baseline;gap:.7rem;justify-content:space-between;font-size:.78rem;color:#344d50;font-variant-numeric:tabular-nums;}
+.conversation-numbers strong{color:#155c59;font-size:.9rem;}
+.conversation-progress .progress-track{height:.37rem;background:#d6e4dc;}
+.conversation-progress .progress-track span{background:linear-gradient(90deg,#205e57,#2e7568);overflow:hidden;isolation:isolate;}
+.conversation-progress .conversation-progress-note{font-size:.77rem;color:#435457;line-height:1.5;}
+.conversation-progress-note b{color:#234d47;font-weight:650;}
+.conversation-progress .conversation-progress-footer{padding-top:.54rem;border-top:1px solid #d2dfd8;}
+.conversation-progress-footer .stop-button{background:transparent;box-shadow:inset 0 0 0 1px #98b4ac;color:#174e49;min-height:44px;padding:.4rem .83rem;}
+.conversation-progress-footer .stop-button:hover{background:#e6f0ea;}
+@media(prefers-reduced-motion:reduce){.conversation-question{animation:none;}.conversation-progress .progress-track span{transition:none;}}
+
+/* The light passes once per completed quarter, in the measured fill only. */
+.conversation-fill-light {
+  animation: conversation-fill-sweep 1.38s cubic-bezier(.35,.04,.29,.98) both;
+  background:linear-gradient(90deg,transparent 2%,#65a39144 25%,#a1c6a96f 46%,#d8d8a667 57%,#88b9a43d 76%,transparent 98%);
+  border-radius:inherit;
+  inset:0;
+  pointer-events:none;
+  position:absolute;
+}
+@keyframes conversation-fill-sweep {
+  from { transform:translateX(-108%); }
+  to { transform:translateX(108%); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .conversation-fill-light { display:none;animation:none; }
+}

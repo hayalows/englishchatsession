@@ -65,9 +65,32 @@ describe("finder state cues", () => {
     expect(boardSource.match(/className="loading-spinner"/g)).toHaveLength(1);
   });
 
-  it("adds the travelling progress treatment only to the running scan progress bar", () => {
-    expect(boardSource).toMatch(/scan\?\.state === "running"[\s\S]*?className="progress-track is-active"/);
-    expect(boardSource.match(/progress-track is-active/g)).toHaveLength(1);
+  it("keeps the decorative sweep within the measured fill of a running scan only", () => {
+    const start = boardSource.indexOf('{scan?.state === "running" ? (');
+    const end = boardSource.indexOf(') : scan &&', start);
+    const running = boardSource.slice(start, end);
+    expect(running).toContain('aria-valuenow={scan.completed}');
+    expect(running).toContain('width: `${scan.completed / scan.total * 100}%`');
+    expect(running).toContain('className="conversation-fill-light" key={Math.floor(4 * scan.completed / Math.max(1, scan.total))}');
+    expect(boardSource.match(/className="conversation-fill-light"/g)).toHaveLength(1);
+    expect(boardSource).not.toContain('className="progress-track is-active"');
+    const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.conversation-progress \.progress-track span\{[^}]*overflow:hidden/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion:reduce\) \{\s*\.conversation-fill-light \{ display:none;animation:none; /);
+  });
+
+  it("keeps the positive partial note and targeted action in the same native disclosure", () => {
+    const disclosure = boardSource.match(/<details className="finder-trust">[\s\S]*?<\/details>/)?.[0];
+    expect(disclosure).toContain("<summary>How availability is checked</summary>");
+    expect(disclosure).toContain("hasFoundOpenings && retryPlan.missing.length > 0");
+    expect(disclosure).toContain("Some calendars couldn’t be checked.");
+    expect(disclosure).toContain('retryPlan.eligible.length > 0 ? <button type="button" onClick={retryRemaining}>Check again</button>');
+    expect(disclosure).toContain("<span>Try again later.</span>");
+    expect(boardSource.match(/Some calendars couldn’t be checked\./g)).toHaveLength(1);
+  });
+
+  it("keeps the named-search restart above the positive outcome", () => {
+    expect(boardSource).toContain('className="new-results-search" onClick={openScanControls} type="button">{singleScannedTutor ? "Search another volunteer" : "New search"}');
   });
 
   it("keeps volunteer-name search behind progressive disclosure", () => {

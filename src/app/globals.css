@@ -254,6 +254,12 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
 .name-search-disclosure.open { grid-template-rows: 1fr; opacity: 1; }
 .name-search-disclosure > div { min-height: 0; overflow: hidden; }
 .name-search-disclosure .finder-search { padding-top: .12rem; }
+
+/* Keep the focus ring inside the field so the animated disclosure cannot clip it. */
+.name-search-disclosure .finder-search input:focus {
+  outline-offset: -4px;
+  box-shadow: none;
+}
 .scan-primary {
   align-items: center;
   box-shadow: 0 9px 24px rgba(0, 108, 117, .16);

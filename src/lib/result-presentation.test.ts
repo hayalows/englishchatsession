@@ -10,6 +10,8 @@ import {
   limitVisibleResults,
   localDateKey,
   openingGroup,
+  openingsForView,
+  isReadableSavedResult,
 } from "./result-presentation";
 
 const now = new Date(2026, 6, 23, 10, 0);
@@ -87,5 +89,30 @@ describe("result presentation", () => {
 
     expect(limitVisibleResults(results, 5)).toEqual(["one", "two", "three", "four", "five"]);
     expect(limitVisibleResults(results, 10)).toEqual(results);
+  });
+});
+
+describe("student date selection", () => {
+  const time = (d:number) => new Date(2026, 6, d, 15, 0).toISOString();
+  const sample = available({availableTimes: [time(24),time(28),time(31),time(10)], checkedAt:now.toISOString()});
+  it("projects the correct head date, weekdays, count and times from a multi-week volunteer", () => {
+    const next = openingsForView(sample,"next_week",null,now)!;
+    expect(next.availableTimes).toEqual([time(28),time(31)]);
+    expect(next.availableDates).toEqual(["2026-07-28","2026-07-31"]);
+    expect(earliestAvailableTime(next)).toBe(time(28));
+    expect(openingsForView(sample,"next_week",5,now)?.availableTimes).toEqual([time(31)]);
+    expect(openingsForView(sample,"this_week",5,now)?.availableTimes).toEqual([time(24)]);
+    expect(openingsForView(sample,"later",null,now)).toBeUndefined();
+    expect(openingsForView(sample,"best",null,now)?.availableTimes).not.toContain(time(10));
+  });
+  it("retains date-only availability without manufacturing a time", () => {
+    const d = openingsForView(available({availableTimes:undefined,availableDates:["2026-07-24","2026-07-31"]}),"next_week",null,now);
+    expect(d?.availableDates).toEqual(["2026-07-31"]);
+    expect(earliestAvailableTime(d)).toBeNull();
+  });
+  it("discards corrupt saved entries instead of breaking the whole student finder", () => {
+    expect(isReadableSavedResult(sample)).toBe(true);
+    for (const bad of [null,{...sample,availableTimes:"tomorrow"},{...sample,availableDates:null},{...sample,availableDates:["2026-02-31"]},{...sample,availableTimes:["not a time"]}])
+      expect(isReadableSavedResult(bad)).toBe(false);
   });
 });

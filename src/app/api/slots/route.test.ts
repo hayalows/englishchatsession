@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { POST } from "./route";
 
@@ -14,6 +14,8 @@ function request(body: string, headers: Record<string, string> = {}) {
     },
   });
 }
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("POST /api/slots", () => {
   it("returns a normalized 400 response for malformed JSON", async () => {
@@ -36,5 +38,13 @@ describe("POST /api/slots", () => {
 
     expect(response.status).toBe(413);
     await expect(response.json()).resolves.toEqual({ message: "The request is too large." });
+  });
+  it.each([429, 503])("propagates provider %i and backoff without caching or mislabeling the schedule", async status => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, {status, headers: {"Retry-After": "120"}})));
+    const response = await POST(request(JSON.stringify({ bookingUrl: "https://calendar.app.google/mock" })));
+    expect(response.status).toBe(status);
+    expect(response.headers.get("retry-after")).toBe("120");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect((await response.json()).message).toContain("temporarily");
   });
 });

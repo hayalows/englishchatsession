@@ -84,8 +84,10 @@
 .menuPanel a:hover,
 .menuPanel .logoutButton:hover { background: var(--teal-50); }
 
-:global(section[aria-labelledby="pre-audit-title"]),
-:global(section[aria-labelledby="audit-required-title"]) {
+/* The admin content is wrapped in #admin-main after the header.
+   The zero-specificity anchor keeps the original cascade within that page. */
+:where(.adminSiteHeader) ~ * :global(section[aria-labelledby="pre-audit-title"]),
+:where(.adminSiteHeader) ~ * :global(section[aria-labelledby="audit-required-title"]) {
   background: var(--surface);
   border-color: var(--line);
   box-shadow: var(--shadow-card);
@@ -170,17 +172,17 @@
   .brandCopy small { display: none; }
   .menuTrigger { font-size: .76rem; min-height: 44px; padding-inline: .85rem; }
 
-  :global(main button),
-  :global(main a[role="button"]) { touch-action: manipulation; }
+  :where(.adminSiteHeader) ~ * :global(main button),
+  :where(.adminSiteHeader) ~ * :global(main a[role="button"]) { touch-action: manipulation; }
 
-  :global(main button:not([class*="summaryCard"]):not([class*="taskButton"]):not([class*="lookupMatches"])),
-  :global(main a[target="_blank"]) {
+  :where(.adminSiteHeader) ~ * :global(main button:not([class*="summaryCard"]):not([class*="taskButton"]):not([class*="lookupMatches"])),
+  :where(.adminSiteHeader) ~ * :global(main a[target="_blank"]) {
     border-radius: .82rem;
     min-height: 48px;
   }
 
-  :global(main section[aria-labelledby="pre-audit-title"] button),
-  :global(main section[aria-labelledby="audit-required-title"] button) {
+  :where(.adminSiteHeader) ~ * :global(main section[aria-labelledby="pre-audit-title"] button),
+  :where(.adminSiteHeader) ~ * :global(main section[aria-labelledby="audit-required-title"] button) {
     border-radius: .9rem;
     font-size: .86rem;
     font-weight: 760;
@@ -196,12 +198,12 @@
     padding: 1.15rem;
   }
 
-  :global(main nav[aria-label="Admin views"]) {
+  :where(.adminSiteHeader) ~ * :global(main nav[aria-label="Admin views"]) {
     border-radius: .95rem;
     overflow: hidden;
   }
 
-  :global(main nav[aria-label="Admin views"] > div) {
+  :where(.adminSiteHeader) ~ * :global(main nav[aria-label="Admin views"] > div) {
     display: flex !important;
     gap: .25rem !important;
     overflow-x: auto;
@@ -210,9 +212,9 @@
     scroll-snap-type: x proximity;
   }
 
-  :global(main nav[aria-label="Admin views"] > div::-webkit-scrollbar) { display: none; }
+  :where(.adminSiteHeader) ~ * :global(main nav[aria-label="Admin views"] > div::-webkit-scrollbar) { display: none; }
 
-  :global(main nav[aria-label="Admin views"] button) {
+  :where(.adminSiteHeader) ~ * :global(main nav[aria-label="Admin views"] button) {
     flex: 1 0 auto;
     min-height: 48px;
     min-width: 6.4rem;
@@ -240,7 +242,7 @@
   .brandCopy strong { font-size: .8rem; }
   .menuTrigger { padding-inline: .78rem; }
 
-  :global(main section) { scroll-margin-top: 7.5rem; }
+  :where(.adminSiteHeader) ~ * :global(main section) { scroll-margin-top: 7.5rem; }
 
   .adminSiteHeader ~ :global(main) :global([class*="availabilityCard"]),
   .adminSiteHeader ~ :global(main) :global([class*="issueCard"]),

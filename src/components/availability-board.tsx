@@ -26,7 +26,8 @@ import {
   countAvailableTimes,
   datesInUserTime,
   earliestAvailableTime,
-  hasDateInWeek,
+  openingsForView,
+  isReadableSavedResult,
   limitVisibleResults,
   openingGroup,
   type OpeningGroup,
@@ -145,12 +146,12 @@ function readStoredResults() {
       return { results: {}, expired: false, scan: null };
     }
     const results = Object.fromEntries(
-      Object.entries(saved.results).filter(([, result]) => result && VALID_STATUSES.has(result.status) && isRetained(result.checkedAt)),
+      Object.entries(saved.results).filter(([, result]) => result && isReadableSavedResult(result) && isRetained(result.checkedAt)),
     );
     return {
       results,
       expired: Object.values(results).some((result) => !isCurrent(result.checkedAt)),
-      scan: saved.version === 3 ? normalizeStoredScan(saved.scan, saved.savedAt) : null,
+      scan: saved.version === 3 && isRetained(saved.scan?.finishedAt ?? saved.scan?.startedAt) ? normalizeStoredScan(saved.scan, saved.savedAt) : null,
     };
   } catch {
     return { results: {}, expired: false, scan: null };
@@ -163,7 +164,15 @@ function readStoredLinkHealth() {
     if (!saved || saved.version !== 1 || typeof saved.health !== "object" || typeof saved.catalog !== "object") {
       return { health: {}, catalog: {} };
     }
-    return { health: saved.health, catalog: saved.catalog };
+    // Damaged browser storage must never block a healthy volunteer directory.
+    const record = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
+    if (!record(saved.health) || !record(saved.catalog)) return {health:{},catalog:{}};
+    const catalog = Object.fromEntries(Object.entries(saved.catalog).filter(([, urls]) => Array.isArray(urls) && urls.every(u => typeof u === "string")));
+    const health = Object.fromEntries(Object.entries(saved.health).filter(([, h]) => record(h) &&
+      ["healthy","paused"].includes(h.status) && typeof h.lastCheckedAt === "string" && Number.isFinite(Date.parse(h.lastCheckedAt)) &&
+      Number.isInteger(h.consecutiveFailureCount) && h.consecutiveFailureCount >= 0 &&
+      (h.status !== "paused" || (typeof h.retryAfter === "string" && Number.isFinite(Date.parse(h.retryAfter))))));
+    return {health,catalog};
   } catch {
     return { health: {}, catalog: {} };
   }
@@ -199,6 +208,8 @@ export function AvailabilityBoard() {
   const [scan, setScan] = useState<ScanReport | null>(null);
   const [showScanControls, setShowScanControls] = useState(false);
   const [resultsExpired, setResultsExpired] = useState(false);
+  const [refreshingCard, setRefreshingCard] = useState<string | null>(null);
+  const [cardAnnouncement, setCardAnnouncement] = useState("");
   const [localNow, setLocalNow] = useState<Date | null>(null);
   const [linkHealth, setLinkHealth] = useState<LinkHealthMap>({});
   const [bookingUrlCatalog, setBookingUrlCatalog] = useState<BookingUrlCatalog>({});
@@ -209,6 +220,7 @@ export function AvailabilityBoard() {
   const controllerRef = useRef<AbortController | null>(null);
   const runIdRef = useRef(0);
   const autoSelectedRef = useRef<string | null>(null);
+  const initiatedScanRef = useRef(false);
   const outcomeRef = useRef<HTMLDivElement | null>(null);
   const linkHealthRef = useRef<LinkHealthMap>({});
   const bookingUrlCatalogRef = useRef<BookingUrlCatalog>({});
@@ -251,7 +263,7 @@ export function AvailabilityBoard() {
         return { ...current, completedUrls, urls };
       });
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to read the English Chat scheduling page.");
+      setMessage(error instanceof TypeError ? "The volunteer list didn’t load. Check your connection and try again." : error instanceof Error ? error.message : "The volunteer list didn’t load. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -271,7 +283,7 @@ export function AvailabilityBoard() {
 
   useEffect(() => {
     setHealthNow(Date.now());
-    const timer = window.setInterval(() => setHealthNow(Date.now()), 60_000);
+    const timer = window.setInterval(() => { setHealthNow(Date.now()); setLocalNow(new Date()); }, 60_000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -319,6 +331,7 @@ export function AvailabilityBoard() {
   }, [bookingUrlCatalog, linkHealth, linkHealthLoaded]);
 
   useEffect(() => {
+    if (!linkHealthLoaded) return;
     const persisted = Object.fromEntries(
       Object.entries(slotResults).filter(([, result]) => VALID_STATUSES.has(result.status) && isRetained(result.checkedAt)),
     );
@@ -338,7 +351,7 @@ export function AvailabilityBoard() {
     } catch {
       // Browser storage is optional.
     }
-  }, [scan, slotResults]);
+  }, [scan, slotResults, linkHealthLoaded]);
 
   const bookingPages = useMemo(() => availability?.bookingPages ?? [], [availability]);
   const pausedLinkCount = useMemo(() => healthNow === null
@@ -374,8 +387,10 @@ export function AvailabilityBoard() {
     for (const booking of resultPages) {
       const result = slotResults[booking.bookingUrl];
       if (result?.status === "available") {
-        next.available += 1;
-        next[openingGroup(result, localNow) ?? "later"] += 1;
+        if (openingsForView(result, "best", null, localNow)) next.available += 1;
+        for (const group of ["this_week","next_week","later"] as const) {
+          if (openingsForView(result, group, null, localNow)) next[group] += 1;
+        }
       } else if (result?.status === "none_in_view") {
         next.none_in_view += 1;
       } else if (result?.status === "unknown" || result?.status === "failed") {
@@ -389,42 +404,27 @@ export function AvailabilityBoard() {
     return next;
   }, [localNow, resultPages, slotResults]);
 
-  const visiblePages = useMemo(() => {
-    if (!localNow) return [];
-    return resultPages
-      .filter((booking) => {
-        const result = slotResults[booking.bookingUrl];
-        const section = resultSection(result, localNow);
-        const matchesRange = filter === "best" ? result?.status === "available" : section === filter;
-        if (!matchesRange || weekdayFilter === null) return matchesRange;
-        return datesInUserTime(result).some((date) => new Date(`${date}T12:00:00`).getDay() === weekdayFilter);
-      })
-      .sort((a, b) => {
-        const rank: Record<ResultSection, number> = {
-          this_week: 0,
-          next_week: 1,
-          later: 2,
-          needs_attention: 3,
-          not_checked: 4,
-          none_in_view: 5,
-        };
-        const aResult = slotResults[a.bookingUrl];
-        const bResult = slotResults[b.bookingUrl];
-        const sectionDifference = rank[resultSection(aResult, localNow)] - rank[resultSection(bResult, localNow)];
-        if (sectionDifference) return sectionDifference;
-        const aTime = earliestAvailableTime(aResult);
-        const bTime = earliestAvailableTime(bResult);
-        if (aTime && bTime) return new Date(aTime).valueOf() - new Date(bTime).valueOf();
-        return (a.tutor ?? "").localeCompare(b.tutor ?? "");
-      });
-  }, [filter, localNow, resultPages, slotResults, weekdayFilter]);
+  const displayResults = useMemo(() => {
+    if (!localNow) return {} as Record<string, SlotResult | undefined>;
+    return Object.fromEntries(resultPages.map(page => [page.bookingUrl, openingsForView(slotResults[page.bookingUrl], filter, weekdayFilter, localNow)]));
+  }, [filter, weekdayFilter, localNow, resultPages, slotResults]);
+  const visiblePages = useMemo(() => resultPages
+    .filter(page => !!displayResults[page.bookingUrl])
+    .sort((a,b) => {
+      const key = (url: string) => {
+        const r = displayResults[url];
+        const time = earliestAvailableTime(r);
+        return time ? Date.parse(time) : new Date((r?.availableDates[0] ?? "") + "T00:00:00").valueOf();
+      };
+      return key(a.bookingUrl) - key(b.bookingUrl) || (a.tutor ?? "").localeCompare(b.tutor ?? "");
+    }), [displayResults, resultPages]);
 
   const weekdayOptions = useMemo(() => {
     if (counts.available <= INITIAL_RESULT_LIMIT) return [] as { day: number; label: string; count: number }[];
     const countsByDay = new Map<number, number>();
     for (const booking of resultPages) {
-      const result = slotResults[booking.bookingUrl];
-      if (result?.status !== "available") continue;
+      const result = localNow ? openingsForView(slotResults[booking.bookingUrl], filter, null, localNow) : undefined;
+      if (!result) continue;
       const days = new Set(datesInUserTime(result).map((date) => new Date(`${date}T12:00:00`).getDay()));
       for (const day of days) countsByDay.set(day, (countsByDay.get(day) ?? 0) + 1);
     }
@@ -437,7 +437,7 @@ export function AvailabilityBoard() {
         count,
         label: formatter.format(new Date(2026, 7, 2 + day)),
       }));
-  }, [counts.available, resultPages, slotResults]);
+  }, [counts.available, filter, localNow, resultPages, slotResults]);
 
   const limitedVisiblePages = useMemo(
     () => limitVisibleResults(visiblePages, visibleResultLimit),
@@ -448,26 +448,23 @@ export function AvailabilityBoard() {
     if (!localNow) return [] as { key: OpeningGroup; pages: BookingPage[] }[];
     const grouped = new Map<OpeningGroup, BookingPage[]>();
     for (const page of limitedVisiblePages) {
-      const key = resultSection(slotResults[page.bookingUrl], localNow);
+      const key = resultSection(displayResults[page.bookingUrl], localNow);
       if (key !== "this_week" && key !== "next_week" && key !== "later") continue;
       grouped.set(key, [...(grouped.get(key) ?? []), page]);
     }
     const order: OpeningGroup[] = ["this_week", "next_week", "later"];
     return order.flatMap((key) => grouped.has(key) ? [{ key, pages: grouped.get(key)! }] : []);
-  }, [limitedVisiblePages, localNow, slotResults]);
+  }, [limitedVisiblePages, localNow, displayResults]);
 
   const scanCounts = useMemo(() => {
     const completedUrls = scan?.completedUrls ?? [];
     const values = completedUrls.map((url) => slotResults[url]?.status ?? "not_checked");
-    const thisWeek = localNow ? completedUrls.filter((url) => hasDateInWeek(slotResults[url], 0, localNow)).length : 0;
-    const nextWeek = localNow ? completedUrls.filter((url) => hasDateInWeek(slotResults[url], 1, localNow)).length : 0;
+    const inGroup = (group: ResultFilter) => localNow ? completedUrls.filter(url => openingsForView(slotResults[url], group, null, localNow)).length : 0;
     return {
-      available: values.filter((status) => status === "available").length,
-      thisWeek,
-      nextWeek,
-      later: localNow
-        ? completedUrls.filter((url) => openingGroup(slotResults[url], localNow) === "later").length
-        : 0,
+      available: inGroup("best"),
+      thisWeek: inGroup("this_week"),
+      nextWeek: inGroup("next_week"),
+      later: inGroup("later"),
       none: values.filter((status) => status === "none_in_view").length,
       attention: values.filter((status) => status === "unknown" || status === "failed").length,
       unavailable: completedUrls.filter((url) => slotResults[url]?.reasonCode === "schedule_unavailable").length
@@ -479,6 +476,19 @@ export function AvailabilityBoard() {
     };
   }, [localNow, scan, slotResults]);
 
+  const selectedPages = useMemo(() => {
+    const urls = new Set(scan?.urls ?? []);
+    return bookingPages.filter(page => urls.has(page.bookingUrl));
+  }, [bookingPages, scan?.urls]);
+  const retryPlan = useMemo(() => {
+    const completed = new Set(scan?.completedUrls ?? []);
+    const resolved = (url: string) => completed.has(url) && (
+      slotResults[url]?.status === "none_in_view" || !!(localNow && openingsForView(slotResults[url], "best", null, localNow))
+    );
+    const missing = selectedPages.filter(page => !resolved(page.bookingUrl));
+    const eligible = planLinkChecks(missing, linkHealth, healthNow ?? Date.now()).queued;
+    return { missing, eligible, verified: selectedPages.filter(page => resolved(page.bookingUrl)).map(page => page.bookingUrl) };
+  }, [scan?.completedUrls, selectedPages, slotResults, linkHealth, healthNow, localNow]);
   const scanRange = useMemo(() => (scan?.completedUrls ?? [])
     .map((url) => slotResults[url]?.checkedRange)
     .find(Boolean), [scan, slotResults]);
@@ -509,18 +519,19 @@ export function AvailabilityBoard() {
   }, [weekdayFilter, weekdayOptions.length]);
 
   useEffect(() => {
-    if (!scan || scan.state === "running") return;
-    window.requestAnimationFrame(() => outcomeRef.current?.focus());
+    if (!scan || scan.state === "running" || !initiatedScanRef.current) return;
+    initiatedScanRef.current = false;
+    window.requestAnimationFrame(() => outcomeRef.current?.focus({ preventScroll:true }));
   }, [scan?.finishedAt, scan?.state]);
 
-  const hasActiveCheck = counts.checking > 0;
+  const hasActiveCheck = counts.checking > 0 || refreshingCard !== null;
   const thisWeekLabel = displayWeekRange(thisWeekWindow?.start, thisWeekWindow?.end);
   const nextWeekLabel = displayWeekRange(nextWeekWindow?.start, nextWeekWindow?.end);
   const filterCount = (value: ResultFilter) => value === "best" ? counts.available : counts[value];
 
-  async function checkTutor(bookingUrl: string, signal?: AbortSignal, runId?: number) {
+  async function checkTutor(bookingUrl: string, signal?: AbortSignal, runId?: number, preservePrevious = false) {
     setResultsExpired(false);
-    setSlotResults((current) => ({
+    if (!preservePrevious) setSlotResults((current) => ({
       ...current,
       [bookingUrl]: { status: "checking", availableDates: [], message: "Checking Google Calendar for open times…" },
     }));
@@ -549,7 +560,7 @@ export function AvailabilityBoard() {
             TEMPORARY_FAILURE_COOLDOWN_MS,
           ));
         }
-        if (runId !== undefined && result.status === "available") {
+        if (runId !== undefined && !preservePrevious && result.status === "available") {
           appearanceTrackerRef.current.discover(bookingUrl);
         }
         setSlotResults((current) => ({ ...current, [bookingUrl]: result }));
@@ -564,7 +575,7 @@ export function AvailabilityBoard() {
           bookingUrl,
           checkedAt,
           healthReason,
-          TEMPORARY_FAILURE_COOLDOWN_MS,
+          error instanceof SlotRequestError ? Math.max(TEMPORARY_FAILURE_COOLDOWN_MS, Math.min((error.retryAfter ?? 0) * 1000, 86_400_000)) : TEMPORARY_FAILURE_COOLDOWN_MS,
         ));
         const failedResult: SlotResult = {
           status: "failed",
@@ -572,7 +583,7 @@ export function AvailabilityBoard() {
           checkedAt,
           message: error instanceof SlotRequestError && error.status === 429
             ? "Too many checks reached the service at once. Try this volunteer again in a moment."
-            : "The live check failed twice. Open the page directly or try again.",
+            : "We couldn’t confirm this calendar. Try again later or use the official list.",
           reasonCode: "request_failed",
         };
         setSlotResults((current) => ({
@@ -585,9 +596,39 @@ export function AvailabilityBoard() {
     }
   }
 
+  async function refreshResultCard(booking: BookingPage, button: HTMLButtonElement) {
+    if (hasActiveCheck) return;
+    const requestRun = runIdRef.current;
+    const name = booking.tutor ?? "this volunteer";
+    // The clicked row may disappear. Move keyboard focus once, before the
+    // request, never when it finishes or after the student tabs elsewhere.
+    if (document.activeElement === button) {
+      const headingId = counts.available > 1 ? "results-title" : "finder-title";
+      document.getElementById(headingId)?.focus();
+    }
+    setRefreshingCard(booking.bookingUrl);
+    setCardAnnouncement(`Checking the latest times for ${name}.`);
+    try {
+      const reply = await checkTutor(booking.bookingUrl, undefined, requestRun, true);
+      if (requestRun !== runIdRef.current) return;
+      setCardAnnouncement(openingsForView(reply.result, "best", null, new Date())
+        ? `Updated: ${name} still has available dates. Confirm the exact time on Google.`
+        : reply.result.status === "none_in_view"
+          ? `No openings for ${name} in the checked dates.`
+          : reply.result.status === "available"
+            ? `No upcoming time was confirmed for ${name}. Check the latest times on Google.`
+            : `We couldn’t confirm the latest times for ${name}.`);
+    } finally {
+      if (requestRun === runIdRef.current) setRefreshingCard(null);
+    }
+  }
+
   async function startScan(pages = searchedPages, resumeFrom?: ScanReport) {
     const { paused, queued: queue } = planLinkChecks(pages, linkHealthRef.current);
     if (!pages.length) return;
+    setRefreshingCard(null);
+    setCardAnnouncement("");
+    initiatedScanRef.current = true;
     if (!resumeFrom) appearanceTrackerRef.current.beginScan();
     setShowScanControls(false);
     setResultsExpired(false);
@@ -607,9 +648,9 @@ export function AvailabilityBoard() {
       setScan({
         state: "complete",
         speed: resumeFrom?.speed ?? "fast",
-        completed: 0,
+        completed: baseCompletedUrls.length,
         completedUrls: baseCompletedUrls,
-        total: 0,
+        total: baseCompletedUrls.length,
         urls: scopeUrls,
         startedAt,
         finishedAt: new Date().toISOString(),
@@ -625,9 +666,9 @@ export function AvailabilityBoard() {
     setScan({
       state: "running",
       speed: resumeFrom?.speed ?? "fast",
-      completed: 0,
+      completed: baseCompletedUrls.length,
       completedUrls: baseCompletedUrls,
-      total: queue.length,
+      total: baseCompletedUrls.length + queue.length,
       urls: scopeUrls,
       startedAt,
       scope,
@@ -639,6 +680,7 @@ export function AvailabilityBoard() {
         items: queue,
         concurrency: DIRECT_HTTP_SCAN_CONCURRENCY,
         minimumConcurrency: 3,
+        progressBatchSize: Math.max(1, Math.ceil(queue.length / 20)),
         signal: controller.signal,
         run: (page, signal) => checkTutor(page.bookingUrl, signal, runId),
         isRateLimited: (outcome) => Boolean(outcome?.rateLimited),
@@ -651,8 +693,8 @@ export function AvailabilityBoard() {
           if (runId !== runIdRef.current) return;
           setScan((current) => current ? {
             ...current,
-            completed: progress.completed,
-            total: progress.total,
+            completed: baseCompletedUrls.length + progress.completed,
+            total: baseCompletedUrls.length + progress.total,
             completedUrls: [...new Set([
               ...baseCompletedUrls,
               ...progress.completedItems.map((page) => page.bookingUrl),
@@ -668,7 +710,7 @@ export function AvailabilityBoard() {
         setScan((current) => current ? {
           ...current,
           state,
-          completed: summary.completed,
+          completed: baseCompletedUrls.length + summary.completed,
           finishedAt: new Date().toISOString(),
         } : current);
       }
@@ -703,12 +745,25 @@ export function AvailabilityBoard() {
     void startScan();
   }
 
+  function repeatSearch() {
+    if (!scan || !selectedPages.length) return;
+    trackScanStarted(selectedPages.length === bookingPages.length ? "all" : "name");
+    void startScan(selectedPages, {...scan, startedAt: new Date().toISOString(), completedUrls: []});
+  }
+  function retryRemaining() {
+    if (!scan || !retryPlan.eligible.length) return;
+    trackScanStarted(selectedPages.length === bookingPages.length ? "all" : "name");
+    void startScan(retryPlan.missing, {...scan, startedAt: new Date().toISOString(), completedUrls: retryPlan.verified});
+  }
+
   function clearResults() {
     controllerRef.current?.abort();
     controllerRef.current = null;
     runIdRef.current += 1;
-    localStorage.removeItem(STORAGE_KEY);
+    try { localStorage.removeItem(STORAGE_KEY); } catch { /* storage is optional */ }
     setSlotResults({});
+    setRefreshingCard(null);
+    setCardAnnouncement("");
     setScan(null);
     setFilter("best");
     setShowScanControls(false);
@@ -727,13 +782,14 @@ export function AvailabilityBoard() {
 
   function showRecommendedResults() {
     setFilter(recommendedResultFilter);
-    window.requestAnimationFrame(() => document.querySelector("#availability-results")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    setWeekdayFilter(null);
+    window.requestAnimationFrame(() => document.getElementById("results-title")?.focus());
   }
 
   function openScanControls() {
     if (scan?.state === "running") stopScan();
     setShowScanControls(true);
-    window.requestAnimationFrame(() => document.querySelector("#session-finder")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    window.requestAnimationFrame(() => document.getElementById("finder-title")?.focus());
   }
 
   function openAllScanControls() {
@@ -749,12 +805,12 @@ export function AvailabilityBoard() {
       : "later";
 
   function renderCard(booking: BookingPage) {
-    const result = slotResults[booking.bookingUrl];
+    const result = displayResults[booking.bookingUrl];
     if (result?.status !== "available") return null;
     const availableDates = datesInUserTime(result);
     const earliest = earliestAvailableTime(result);
     const timeCount = countAvailableTimes(result);
-    const resultMessage = `${timeCount} open time${timeCount === 1 ? "" : "s"} across ${availableDates.length} date${availableDates.length === 1 ? "" : "s"}`;
+    const resultMessage = !result.availableTimes?.length ? `Available on ${availableDates.map(displayDate).slice(0,2).join(", ")}${availableDates.length > 2 ? " and more dates" : ""}. Check exact times on Google.` : `${timeCount} open time${timeCount === 1 ? "" : "s"} across ${availableDates.length} date${availableDates.length === 1 ? "" : "s"}`;
     const shouldAnimate = appearanceTrackerRef.current.shouldAnimate(booking.bookingUrl);
 
     return (
@@ -793,15 +849,8 @@ export function AvailabilityBoard() {
           ) : null}
         </div>
         <div className="result-actions">
-          <button
-            className="secondary-button"
-            disabled={hasActiveCheck || scan?.state === "running"}
-            onClick={() => void checkTutor(booking.bookingUrl)}
-            type="button"
-          >
-            Check latest times
-          </button>
           <a
+            aria-label={booking.tutor ? `Choose a time on Google for ${booking.tutor} (opens in a new tab)` : undefined}
             className="booking-link primary"
             href={booking.bookingUrl}
             rel="noreferrer"
@@ -811,6 +860,15 @@ export function AvailabilityBoard() {
             <span aria-hidden="true">↗</span>
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
+          <button
+            aria-label={booking.tutor ? `Check latest times for ${booking.tutor}` : undefined}
+            className="secondary-button"
+            disabled={hasActiveCheck || scan?.state === "running"}
+            onClick={(event) => void refreshResultCard(booking, event.currentTarget)}
+            type="button"
+          >
+            {refreshingCard === booking.bookingUrl ? "Checking…" : "Check latest times"}
+          </button>
           <CopyIconButton
             bookingUrl={booking.bookingUrl}
             calendarName={booking.tutor ?? "English Chat volunteer"}
@@ -820,6 +878,26 @@ export function AvailabilityBoard() {
     );
   }
 
+  const isSearchSetup = !scan || showScanControls;
+  const scanButton = (
+                <button
+                  className="scan-primary"
+                  disabled={hasActiveCheck || loading || searchedPages.length === 0}
+                  onClick={requestScan}
+                  type="button"
+                >
+                  {loading ? <span className="loading-spinner" aria-hidden="true" /> : null}
+                  <span>{loading
+                    ? "Loading volunteers…"
+                    : scanMode === "all"
+                      ? "Find available sessions"
+                      : query.trim()
+                        ? searchedPages.length
+                          ? `Check ${searchedPages.length === 1 ? searchedPages[0].tutor ?? "this volunteer" : `${searchedPages.length} matching volunteers`}`
+                          : "No volunteer found"
+                        : "Choose a volunteer"}</span>
+                </button>
+  );
   return (
     <>
       <a className="skip-link" href="#session-finder">Skip to appointment finder</a>
@@ -834,26 +912,32 @@ export function AvailabilityBoard() {
           </a>
           <nav className="site-nav" aria-label="Main navigation">
             <a href="#how-it-works">How it works</a>
-            <a href={PREPARE_PAGE} rel="noreferrer" target="_blank">Prepare <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a>
+            <a href={PREPARE_PAGE} rel="noreferrer" target="_blank">Prepare <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" style={{ marginInlineStart: 3, flexShrink: 0 }}><path d="M4 12l8-8M5 4h7v7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg><span className="sr-only"> (opens in a new tab)</span></a>
             <a className="nav-primary" href="#session-finder">Check availability</a>
           </nav>
         </div>
       </header>
 
-      <main className="app-shell" id="top">
-        <section className="hero" aria-labelledby="page-title">
+      <main className={isSearchSetup ? "app-shell home-shell" : "app-shell"} id="top">
+        <section className={isSearchSetup ? "hero home-hero" : "hero has-search"} aria-labelledby="page-title">
           <div className="hero-copy">
+            {isSearchSetup ? <>
+            <h1 id="page-title">Find your next <span className="chat-title-accent">English Chat.</span></h1>
+            <p className="lede">Find a volunteer with an open time. You’ll choose your appointment on Google.</p>
+            <div className="student-steps" aria-label="How it works"><span><b>1</b> Find an opening</span><i aria-hidden="true">→</i><span><b>2</b> Book on Google</span></div>
+            </> : <>
             <p className="eyebrow">BYU-Pathway English Chat</p>
             <h1 id="page-title">Find an available English Chat session.</h1>
             <p className="lede">Search live volunteer calendars and choose your appointment on Google.</p>
             <a className="hero-help-link" href="#how-it-works">New to English Chat? See how it works <span aria-hidden="true">↓</span></a>
+            </>}
           </div>
 
           <aside className="quick-finder" id="session-finder" aria-labelledby="finder-title">
             <div className="quick-finder-heading">
               <div>
-                <p className="eyebrow">Live availability</p>
-                <h2 id="finder-title">Find a session</h2>
+                <p className="eyebrow">{scan && !showScanControls ? "Search summary" : "Volunteer calendars"}</p>
+                <h2 id="finder-title" tabIndex={-1}>{scan && !showScanControls ? "Your search" : "Check availability"}</h2>
               </div>
               {hasSavedScanState && scan?.state !== "running" && (!scan || showScanControls) ? (
                 <button className="quiet-button" onClick={clearResults} type="button">Clear results</button>
@@ -870,14 +954,14 @@ export function AvailabilityBoard() {
             {resultsExpired ? (
               <div className="finder-notice" role="status">
                 <div><strong>Availability may have changed</strong><span>These results are still here for reference. Check again before booking.</span></div>
-                <button className="secondary-button" disabled={!bookingPages.length} onClick={requestScan} type="button">Check again</button>
+                <button className="secondary-button" disabled={!bookingPages.length} onClick={scan ? repeatSearch : requestScan} type="button">Check again</button>
               </div>
             ) : null}
 
             {scan?.state === "running" ? (
-              <div className="finder-progress" aria-busy="true" aria-live="polite">
+              <div className="finder-progress" aria-label="Checking calendars">
                 <div className="finder-progress-heading">
-                  <div><span className="state-label">Scanning live calendars</span><strong>{scan.completed} of {scan.total} checked</strong></div>
+                  <div><span className="state-label" role="status">Checking calendars</span><strong>{scan.completed} of {scan.total} checked</strong></div>
                   <b>{Math.round((scan.completed / scan.total) * 100)}%</b>
                 </div>
                 <div
@@ -896,9 +980,9 @@ export function AvailabilityBoard() {
                   <button className="stop-button" onClick={stopScan} type="button">Stop scan</button>
                 </div>
               </div>
-            ) : scan && !showScanControls ? (
+            ) : scan && !showScanControls && availability ? (
               <div
-                className={`finder-outcome ${scan.state}${scan.state === "complete" && scanCounts.available === 0 && scanCounts.none === 0 ? " unreliable" : ""}`}
+                className={`finder-outcome ${scan.state}${scan.state === "complete" && retryPlan.missing.length > 0 ? " unreliable" : ""}`}
                 ref={outcomeRef}
                 tabIndex={-1}
               >
@@ -924,10 +1008,14 @@ export function AvailabilityBoard() {
                     available={scanCounts.available}
                     checkedRange={displayCheckedRange(scanRange?.start, scanRange?.end)}
                     confirmedEmpty={scanCounts.none}
-                    isStale={resultsExpired}
+                    isStale={resultsExpired || scan.completedUrls.some(url => !isCurrent(slotResults[url]?.checkedAt))}
+                    checkedTime={scan.finishedAt ? displayTime(scan.finishedAt) : undefined}
                     later={scanCounts.later}
                     nextWeek={scanCounts.nextWeek}
-                    onCheckAgain={requestScan}
+                    onCheckAgain={repeatSearch}
+                    unverifiedCount={retryPlan.missing.length}
+                    retryableCount={retryPlan.eligible.length}
+                    onRetryPartial={retryRemaining}
                     onFindAny={openAllScanControls}
                     onNewSearch={openScanControls}
                     onViewSessions={showRecommendedResults}
@@ -942,10 +1030,12 @@ export function AvailabilityBoard() {
               <div className="finder-setup">
                 {scanMode === "all" ? (
                   <div className="finder-mode-copy">
-                    <strong>Best chance of finding an opening</strong>
-                    <span>We will check every volunteer and put confirmed openings first.</span>
+                    <strong>Search all volunteers</strong>
+                    <span>One search checks the listed volunteers and shows confirmed openings first.</span>
                   </div>
                 ) : null}
+
+                {scanMode === "all" ? scanButton : null}
 
                 <button
                   aria-controls="volunteer-name-search"
@@ -991,23 +1081,7 @@ export function AvailabilityBoard() {
                   </div>
                 </div>
 
-                <button
-                  className="scan-primary"
-                  disabled={hasActiveCheck || loading || searchedPages.length === 0}
-                  onClick={requestScan}
-                  type="button"
-                >
-                  {loading ? <span className="loading-spinner" aria-hidden="true" /> : null}
-                  <span>{loading
-                    ? "Loading volunteers…"
-                    : scanMode === "all"
-                      ? "Find available sessions"
-                      : query.trim()
-                        ? searchedPages.length
-                          ? `Check ${searchedPages.length === 1 ? searchedPages[0].tutor ?? "this volunteer" : `${searchedPages.length} matching volunteers`}`
-                          : "No volunteer found"
-                        : "Choose a volunteer"}</span>
-                </button>
+                {scanMode === "name" ? scanButton : null}
               </div>
             )}
 
@@ -1033,12 +1107,13 @@ export function AvailabilityBoard() {
           </aside>
         </section>
 
+        <span className="sr-only" aria-live="polite" aria-atomic="true">{cardAnnouncement}</span>
         {showResultsPanel ? (
         <section className="panel results-panel" id="availability-results" aria-labelledby="results-title">
           <div className="results-overview">
             <div>
               <p className="eyebrow">{scan?.state === "running" ? "Live results" : "Your results"}</p>
-              <h2 id="results-title">
+              <h2 id="results-title" tabIndex={-1}>
                 {scan?.state === "running"
                   ? "Confirmed openings appear here"
                   : scan?.state === "complete"
@@ -1050,7 +1125,7 @@ export function AvailabilityBoard() {
               <p>
                 {scan?.state === "running"
                   ? "You can review confirmed openings while the remaining calendars continue."
-                  : "Openings are ordered by the dates most useful for your weekly English Chat goal."}
+                  : `Times shown in your time zone: ${Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ")}. Choose a volunteer to book on Google.`}
               </p>
             </div>
           </div>
@@ -1164,7 +1239,7 @@ export function AvailabilityBoard() {
         </section>
 
         <footer className="site-footer" id="about">
-          <div className="footer-brand"><strong>English Chat Finder</strong><small>Helping students find available English Chat volunteer sessions.</small><span>Designed and built by <a href="https://pkm.hayalows.com" rel="noreferrer" target="_blank">Papa Kojo Mensah <span aria-hidden="true">↗</span><span className="sr-only">’s portfolio (opens in a new tab)</span></a></span></div>
+          <div className="footer-brand"><strong>English Chat Finder</strong><small>{isSearchSetup ? <><span>Helping BYU-Pathway students find an English </span><span className="footer-chat-session">Chat session.</span></> : "Helping students find available English Chat volunteer sessions."}</small><span>Designed and built by <a href="https://pkm.hayalows.com" rel="noreferrer" target="_blank">Papa Kojo Mensah <span aria-hidden="true">↗</span><span className="sr-only">’s portfolio (opens in a new tab)</span></a></span></div>
           <nav aria-label="Helpful links"><a href={OFFICIAL_SCHEDULE} rel="noreferrer" target="_blank">Official schedule <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a><a href={PREPARE_PAGE} rel="noreferrer" target="_blank">Prepare for your session <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a></nav>
           <p className="footer-guidance">Availability is checked from Google Calendar. Confirm and book the exact time on Google.</p>
         </footer>

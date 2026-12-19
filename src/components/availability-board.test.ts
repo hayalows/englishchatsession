@@ -94,7 +94,7 @@ describe("finder state cues", () => {
   });
 
   it("uses native labeled phone filters without maintaining separate filter state", () => {
-    const controls = boardSource.match(/<div className="mobile-filter-shell">[\s\S]*?className="weekday-filters"/)?.[0];
+    const controls = boardSource.match(/<div className="mobile-filter-shell">[\s\S]*?<div className="result-sections"/)?.[0];
     expect(controls).toContain("<span>Showing</span>");
     expect(controls).toContain("<span>Day</span>");
     expect(controls).toContain("selectResultFilter(event.target.value as ResultFilter)");
@@ -123,13 +123,31 @@ describe("finder state cues", () => {
     expect(css).toContain("select:focus + .mobile-filter-current");
   });
 
+  it("renders one approved hero heading before and after restoring a scan", () => {
+    const hero = boardSource.match(/<div className="hero-copy">[\s\S]*?<aside/)?.[0];
+    expect(hero?.match(/<h1 id="page-title">/g)).toHaveLength(1);
+    expect(hero).toContain('Find your next <span className="chat-title-accent">English Chat.</span>');
+    expect(hero).not.toMatch(/isSearchSetup|Find an available English Chat session|BYU-Pathway English Chat/);
+  });
+
+  it("pairs desktop period controls with a native day picker before the results", () => {
+    const desktop = boardSource.match(/className="desktop-filter-bar"[\s\S]*?className="mobile-filter-shell"/)?.[0];
+    expect(desktop).toContain('role="group" aria-label="Showing"');
+    expect(desktop).toContain('className="desktop-day-filter"');
+    expect(desktop).toContain('setWeekdayFilter(event.target.value === "" ? null : Number(event.target.value))');
+    expect(boardSource).not.toContain('className="results-heading"');
+  });
+
   it("labels the displayed local recommended dates and leaves date tiles informational", () => {
     const tiles = boardSource.match(/<div className="date-list"[\s\S]*?<\/div>/)?.[0];
     expect(boardSource).toContain("const availableDates = datesInUserTime(result);");
     expect(tiles).toContain("const recommended = isRecommendedDay(date);");
-    expect(tiles).toContain("{recommended ? <small>Recommended</small> : null}");
+    expect(tiles).toContain('className="recommended-date-mark" aria-hidden="true">★');
+    expect(tiles).toContain('className="sr-only">, recommended day');
+    expect(tiles).not.toContain("<small>Recommended</small>");
     expect(tiles).not.toMatch(/Tue\/Fri|<button|<a |onClick/);
     expect(boardSource).toContain("Tuesday and Friday are recommended. Other days are available too.");
+    expect(boardSource).not.toContain("BYU-Pathway English Chat</p>");
   });
 
   it("keeps volunteer-name search behind progressive disclosure", () => {

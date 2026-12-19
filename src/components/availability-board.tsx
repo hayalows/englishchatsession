@@ -857,7 +857,7 @@ export function AvailabilityBoard() {
                 return (
                   <span className={recommended ? "recommended" : undefined} key={date}>
                     <span>{displayDate(date)}</span>
-                    {recommended ? <small>Recommended</small> : null}
+                    {recommended ? <> <span className="recommended-date-mark" aria-hidden="true">★</span><span className="sr-only">, recommended day</span></> : null}
                   </span>
                 );
               })}
@@ -944,19 +944,12 @@ export function AvailabilityBoard() {
         </div>
       </header>
 
-      <main className={isSearchSetup ? "app-shell home-shell" : "app-shell"} id="top">
+      <main className={isSearchSetup ? "app-shell home-shell" : "app-shell search-active-shell"} id="top">
         <section className={isSearchSetup ? "hero home-hero" : "hero has-search"} aria-labelledby="page-title">
           <div className="hero-copy">
-            {isSearchSetup ? <>
             <h1 id="page-title">Find your next <span className="chat-title-accent">English Chat.</span></h1>
             <p className="lede">Find a volunteer with an open time. You’ll choose your appointment on Google.</p>
             <div className="student-steps" aria-label="How it works"><span><b>1</b> Find an opening</span><i aria-hidden="true">→</i><span><b>2</b> Book on Google</span></div>
-            </> : <>
-            <p className="eyebrow">BYU-Pathway English Chat</p>
-            <h1 id="page-title">Find an available English Chat session.</h1>
-            <p className="lede">Search live volunteer calendars and choose your appointment on Google.</p>
-            <a className="hero-help-link" href="#how-it-works">New to English Chat? See how it works <span aria-hidden="true">↓</span></a>
-            </>}
           </div>
 
           <aside className={hasFoundOpenings ? "quick-finder student-openings" : "quick-finder"} id="session-finder" aria-labelledby="finder-title">
@@ -1189,7 +1182,7 @@ export function AvailabilityBoard() {
               {counts.available > 0 ? (
                 <div className="results-help-content" id="results-help-content" hidden={!showResultsHelp}>
                   <p><strong>Open:</strong> Google returned at least one appointment time when this calendar was checked.</p>
-                  <p><strong>Recommended:</strong> Tuesday and Friday are recommended. Other days are available too.</p>
+                  <p><strong>Starred dates:</strong> Tuesday and Friday are recommended. Other days are available too.</p>
                   <p><strong>Book on Google:</strong> choose the exact time on the volunteer’s official appointment page.</p>
                 </div>
               ) : null}
@@ -1198,7 +1191,8 @@ export function AvailabilityBoard() {
 
           {counts.available > 0 ? (
             <>
-              <div className="desktop-filters" aria-label="Filter volunteer results">
+              <div className="desktop-filter-bar">
+              <div className="desktop-filters" role="group" aria-label="Showing">
                 {FILTERS.filter((item) => filterCount(item.value) > 0).map((item) => {
                   const range = item.value === "this_week" ? thisWeekLabel : item.value === "next_week" ? nextWeekLabel : "";
                   const count = filterCount(item.value);
@@ -1216,6 +1210,22 @@ export function AvailabilityBoard() {
                     </button>
                   );
                 })}
+              </div>
+
+              {weekdayOptions.length > 0 ? (
+                <label className="desktop-day-filter">
+                  <span>Day</span>
+                  <select
+                    onChange={(event) => setWeekdayFilter(event.target.value === "" ? null : Number(event.target.value))}
+                    value={weekdayFilter ?? ""}
+                  >
+                    <option value="">Any day</option>
+                    {weekdayOptions.map((option) => (
+                      <option key={option.day} value={option.day}>{option.label} ({option.count})</option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
               </div>
 
               <div className="mobile-filter-shell">
@@ -1251,36 +1261,8 @@ export function AvailabilityBoard() {
                 </div>
               </div>
 
-              {weekdayOptions.length > 0 ? (
-                <div className="weekday-filters" aria-label="Filter openings by weekday">
-                  <span>Day</span>
-                  <button
-                    aria-pressed={weekdayFilter === null}
-                    onClick={() => setWeekdayFilter(null)}
-                    type="button"
-                  >
-                    Any day
-                  </button>
-                  {weekdayOptions.map((option) => (
-                    <button
-                      aria-label={`${option.label}: ${option.count} volunteers`}
-                      aria-pressed={weekdayFilter === option.day}
-                      key={option.day}
-                      onClick={() => setWeekdayFilter(option.day)}
-                      type="button"
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
             </>
           ) : null}
-
-          {counts.available > 0 ? <div className="results-heading">
-            <div><p className="eyebrow">Results</p><h3>{filter === "best" ? "Best available choices" : FILTERS.find((item) => item.value === filter)?.label}</h3></div>
-            <span>{visiblePages.length} volunteer{visiblePages.length === 1 ? "" : "s"}</span>
-          </div> : null}
 
           <div className="result-sections">
             {sections.map((section, index) => (

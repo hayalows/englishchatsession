@@ -431,7 +431,7 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
   padding: 1.4rem .25rem;
   scroll-margin-top: 5.5rem;
 }
-.route-heading h2, .results-overview h2, .results-heading h3 {
+.route-heading h2, .results-overview h2 {
   letter-spacing: -.04em;
   line-height: 1.05;
   text-wrap: balance;
@@ -496,33 +496,10 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
 .filter-chip b { background: rgba(82, 107, 125, .12); border-radius: 999px; font-size: .69rem; font-variant-numeric: tabular-nums; min-width: 1.45rem; padding: .18rem .38rem; text-align: center; }
 .filter-chip[aria-pressed="true"] b { background: rgba(255, 255, 255, .14); }
 .mobile-filter { display: none; }
-.weekday-filters {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: .35rem;
-  padding: .05rem .05rem .8rem;
-}
-.weekday-filters > span {
-  color: var(--muted);
-  font-size: .68rem;
-  font-weight: 760;
-  margin-inline-end: .15rem;
-}
-.weekday-filters button {
-  background: white;
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--muted);
-  font-size: .7rem;
-  min-height: 38px;
-  padding: .42rem .62rem;
-}
-.weekday-filters button:hover { background: var(--teal-50); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink); }
-.weekday-filters button[aria-pressed="true"] { background: var(--teal-100); box-shadow: inset 0 0 0 1px #a8cccc; color: var(--teal-700); }
-
 .results-intro-meta { display:flex;align-items:center;flex-wrap:wrap;gap:0 .85rem; }
 .results-intro-meta > p { color:var(--muted);font-size:.86rem;line-height:1.5;margin:0;min-width:0;overflow-wrap:anywhere; }
-.results-inline-count,.mobile-filter-shell { display:none; }
+.results-inline-count { display:inline; }
+.mobile-filter-shell,.desktop-filter-bar { display:none; }
 .results-help-toggle {
   background:transparent;box-shadow:none;color:var(--teal-700);border-radius:.35rem;
   font-size:.8rem;font-weight:740;min-height:44px;padding:.35rem .25rem;
@@ -533,9 +510,6 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
 .results-help-content[hidden] { display:none; }
 .results-help-content p { color:var(--muted);font-size:.78rem;line-height:1.5;margin:0; }
 .results-help-content strong { color:var(--ink); }
-.results-heading { align-items: end; display: flex; gap: 1rem; justify-content: space-between; padding: 1.25rem .1rem .85rem; }
-.results-heading h3 { font-size: 1.5rem; margin: .24rem 0 0; }
-.results-heading > span { color: var(--muted); font-size: .76rem; font-variant-numeric: tabular-nums; }
 .result-sections { display: grid; gap: 1.25rem; }
 .result-group { display: grid; gap: .58rem; }
 .group-heading { align-items: baseline; display: flex; gap: .8rem; justify-content: space-between; padding: 0 .1rem; }
@@ -584,7 +558,7 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
   max-width: 100%;
   min-width: 0;
 }
-.date-list > span.recommended small { color: inherit; font-size: .65rem; font-weight: 760; line-height: 1.3; overflow-wrap: anywhere; }
+.recommended-date-mark { color: #80551c; flex: none; font-size: .85em; line-height: 1; }
 .date-list > span.more-dates { background: white; color: var(--muted); }
 .result-actions { align-items: stretch; display: flex; gap: .5rem; }
 .result-actions button, .booking-link { font-size: .79rem; min-height: 48px; white-space: nowrap; width: fit-content; }
@@ -697,8 +671,6 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
   .results-overview { flex-direction: column; gap: .8rem; }
   .desktop-filters { display: none; }
   .mobile-filter { display: grid; gap: .35rem; margin-top: .85rem; }
-  .results-heading { align-items: start; }
-  .results-heading h3 { font-size: 1.3rem; }
   .result-card { align-items: stretch; gap: .9rem; grid-template-columns: 1fr; padding: .95rem; }
   .result-actions { flex-wrap: wrap; }
   .opening-time { font-size: 1.1rem; }
@@ -812,7 +784,6 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
   .result-actions { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; }
   .result-actions > *, .result-actions .secondary-button, .result-actions .booking-link { min-width:0; width:100%; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
   .result-actions .copy-icon-button { justify-self:start; width:auto; }
-  .results-heading { flex-wrap:wrap; }
 }
 
 /* Real names may contain a long unbroken word; never widen the student card. */
@@ -821,7 +792,7 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
 .finder-outcome, .outcome-announcement { grid-template-columns:minmax(0,1fr); }
 .outcome-announcement h3, .finder-search p, .scan-primary span { overflow-wrap:anywhere; }
 @media (max-width:360px) {
-  .mobile-filter, .mobile-filter select, .results-heading > *, .finder-source > * { min-width:0; max-width:100%; }
+  .mobile-filter, .mobile-filter select, .finder-source > * { min-width:0; max-width:100%; }
 }
 
 /* Honor text enlargement without forcing a second scrollbar. These wraps
@@ -845,35 +816,35 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
 
 /* Selected home from the first private preview. Keep these presentation
    rules scoped away from the original-style result and summary cards. */
-.home-hero .student-steps { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; margin-top:1.3rem; font-size:.85rem; color:var(--navy-700); }
-.home-hero .student-steps span { display:inline-flex; align-items:center; gap:.38rem; font-weight:720; }
-.home-hero .student-steps b { color:var(--teal-700); border:1px solid #9ebfc1; border-radius:100%; font-size:.68rem; display:inline-grid; place-items:center; width:1.35rem; height:1.35rem; }
-.home-hero .student-steps i { font-style:normal; color:var(--muted); }
+.hero .student-steps { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; margin-top:1.3rem; font-size:.85rem; color:var(--navy-700); }
+.hero .student-steps span { display:inline-flex; align-items:center; gap:.38rem; font-weight:720; }
+.hero .student-steps b { color:var(--teal-700); border:1px solid #9ebfc1; border-radius:100%; font-size:.68rem; display:inline-grid; place-items:center; width:1.35rem; height:1.35rem; }
+.hero .student-steps i { font-style:normal; color:var(--muted); }
 @media (max-width:700px) {
   .app-shell.home-shell { padding-top:.7rem; }
   .hero.home-hero { padding-top:.6rem; gap:.9rem; }
   .hero.home-hero h1 { max-width:18ch; font-size:clamp(2.1rem,8.2vw,3rem); line-height:.99; margin:.45rem 0 .62rem; }
-  .home-hero .student-steps { margin-top:.6rem; font-size:.76rem; gap:.4rem; }
+  .hero .student-steps { margin-top:.6rem; font-size:.76rem; gap:.4rem; }
 }
 @media (max-width:360px) {
-  .home-hero .student-steps > * { min-width:0; max-width:100%; }
+  .hero .student-steps > * { min-width:0; max-width:100%; }
 }
 
-/* Only the home headline: a softer lead-in and the service name in our
+/* The shared hero headline: a softer lead-in and the service name in our
    existing deep teal. Both lines may wrap naturally at enlarged text sizes. */
-.hero.home-hero h1 {
+.hero h1 {
   font-weight: 660;
   letter-spacing: -.036em;
   line-height: 1.02;
   max-width: 100%;
 }
-.hero.home-hero .chat-title-accent {
+.hero .chat-title-accent {
   color: var(--teal-700);
   display: block;
   font-weight: 750;
 }
 @media (max-width: 700px) {
-  .hero.home-hero h1 {
+  .hero h1 {
     letter-spacing: -.03em;
     line-height: 1.04;
     margin-bottom: max(.3rem, calc(.62rem - .1em));
@@ -882,7 +853,7 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
 
 /* Desktop-only refinement of the approved home headline. */
 @media (min-width: 1024px) {
-  .hero.home-hero h1 { letter-spacing: -.042em; }
+  .hero h1 { letter-spacing: -.042em; }
 }
 
 /* Optional desktop-only ruled margins. No artwork or extra requests. */
@@ -918,8 +889,6 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
   .results-panel .results-intro-meta { gap: 0 .62rem; }
   .results-panel .results-intro-meta > p { flex: 1 1 13em; }
   .results-panel .results-inline-count { display: inline; }
-  .results-panel .results-heading,
-  .results-panel .weekday-filters { display: none; }
 
   .mobile-filter-shell { display: block; container-type: inline-size; }
   .mobile-result-filters {
@@ -1070,4 +1039,39 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
 }
 @media (prefers-reduced-motion:reduce) {
   .conversation-fill-light { display:none;animation:none; }
+}
+
+
+/* Saved and in-progress searches don't need the desktop landing page's vertical space. */
+@media (width > 700px) {
+  .search-active-shell { padding-top: 1.65rem; }
+  .hero.has-search {
+    align-items: start;
+    gap: clamp(1.5rem, 4vw, 3.25rem);
+    margin-bottom: 1.65rem;
+    min-height: 0;
+    padding-block: .35rem .75rem;
+  }
+  .hero.has-search :is(.hero-copy, .quick-finder) { align-self: start; }
+  .hero.has-search .hero-copy { padding-block: .4rem 0; }
+}
+
+
+@media (width > 700px) {
+  .results-panel .results-overview { padding-bottom: .4rem; }
+  .desktop-filter-bar {
+    display: flex; flex-wrap: wrap; align-items: end;
+    gap: .55rem 1.1rem; padding: .6rem .05rem .72rem; min-width: 0;
+  }
+  .desktop-filter-bar .desktop-filters {
+    flex-wrap: wrap; overflow: visible; padding: 0; min-width: 0;
+  }
+  .desktop-filter-bar .filter-chip { min-height: 44px; white-space: normal; }
+  .desktop-day-filter { display: grid; gap: .18rem; min-width: 8.5rem; max-width: 100%; }
+  .desktop-day-filter > span { color: var(--muted); font-size: .75rem; font-weight: 760; }
+  .desktop-day-filter select {
+    min-height: 44px; max-width: 100%; padding: .45em .7em;
+    border: 1px solid var(--line-strong); border-radius: .64rem;
+    color: var(--ink); background: var(--surface); font: inherit; font-size: .81rem;
+  }
 }

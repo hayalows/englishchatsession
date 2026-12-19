@@ -886,3 +886,104 @@ input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-
     border-left: 1px solid var(--rule-ink);
   }
 }
+
+/* On phones, give Showing and Day the same label rhythm and room to tap. */
+@media (max-width: 700px) {
+  .results-panel .mobile-filter {
+    margin-block-start: 1rem;
+    gap: .38rem;
+  }
+
+  .results-panel .mobile-filter > span,
+  .results-panel .weekday-filters > span {
+    color: var(--muted);
+    font-size: .75rem;
+    font-weight: 760;
+    letter-spacing: 0;
+    line-height: 1.25;
+    text-transform: none;
+  }
+
+  .results-panel .mobile-filter select {
+    min-width: 0;
+    min-height: 48px;
+    padding-inline: .65rem;
+  }
+
+  .results-panel .weekday-filters {
+    align-items: stretch;
+    column-gap: .24rem;
+    row-gap: .38rem;
+    margin-block-start: .85rem;
+    padding: 0 0 .85rem;
+  }
+
+  .results-panel .weekday-filters > span {
+    flex-basis: 100%;
+    margin-inline: 0;
+  }
+
+  .results-panel .weekday-filters button {
+    min-width: 44px;
+    max-width: 100%;
+    min-height: 44px;
+    border-radius: .7rem;
+    padding: .48rem .37rem;
+    font-size: .85rem;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Keep the original volunteer card. Give booking and its utilities clear rows. */
+@media (max-width: 700px) {
+  .results-panel .result-card.available {
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .results-panel .result-title h4 {
+    font-size: 1.125rem;
+  }
+
+  .results-panel .result-actions {
+    display: grid;
+    /* Two balanced columns unless scaled text needs a full-width action. */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7rem, calc(50% - .25rem))), 1fr));
+    gap: .5rem;
+    min-width: 0;
+  }
+
+  .results-panel .result-actions > * {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .results-panel .result-actions > .booking-link {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .results-panel .result-actions > .secondary-button,
+  .results-panel .result-actions > button[data-state] {
+    width: 100%;
+    min-height: 48px;
+    height: auto;
+    padding: .55rem .48rem;
+  }
+
+  .results-panel .result-actions > button[data-state] {
+    gap: .35rem;
+    border-radius: .78rem;
+    box-shadow: none;
+    line-height: 1.2;
+  }
+
+  .results-panel .result-actions > button[data-state]::after { content: "Copy link"; }
+  .results-panel .result-actions > button[data-state="copied"]::after { content: "Copied"; }
+  .results-panel .result-actions > button[data-state="error"]::after { content: "Try copying again"; }
+  .results-panel .result-actions > button[data-state] > span[aria-hidden] { flex: 0 0 22px; }
+}
